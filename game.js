@@ -27,9 +27,11 @@
     "ArrowRight",
     "KeyA",
     "KeyD",
+    "KeyW",
+    "KeyS",
+    "KeyE",
     "KeyP",
     "KeyR",
-    "KeyE",
   ]);
 
   const gameState = {
@@ -43,10 +45,15 @@
     input: {
       left: false,
       right: false,
+      faster: false,
+      slower: false,
     },
     leverActive: false,
     activeObject: null,
     collisionActive: false,
+    timingAdjustment: 1,
+    feedback: "",
+    feedbackUntil: 0,
   };
 
   const scene = {
@@ -114,8 +121,11 @@
     }
 
     scene.gearAngle += deltaTime * (gameState.leverActive ? 0.9 : 0.24);
+    updateTimingAdjustment(deltaTime);
     scene.pendulumAngle =
-      -0.35 + Math.sin(gameState.elapsedTime * 1.35) * 0.35;
+      -0.35 +
+      Math.sin(gameState.elapsedTime * 1.35 * gameState.timingAdjustment) *
+        0.35;
 
     const bob = getPendulumBobBounds();
     gameState.collisionActive = scene.obstacles.some((obstacle) =>
@@ -136,6 +146,26 @@
     gameState.score =
       gameState.mechanismProgress * 100 +
       Math.max(0, Math.floor(gameState.countdown));
+
+    if (gameState.feedbackUntil > 0 && gameState.elapsedTime >= gameState.feedbackUntil) {
+      gameState.feedback = "";
+      gameState.feedbackUntil = 0;
+    }
+  }
+
+  function updateTimingAdjustment(deltaTime) {
+    if (gameState.input.faster) {
+      gameState.timingAdjustment = Math.min(
+        1.8,
+        gameState.timingAdjustment + deltaTime * 0.7,
+      );
+    }
+    if (gameState.input.slower) {
+      gameState.timingAdjustment = Math.max(
+        0.5,
+        gameState.timingAdjustment - deltaTime * 0.7,
+      );
+    }
   }
 
   function render() {
@@ -148,6 +178,7 @@
     drawPendulumStructure();
     drawInteractiveObjects();
     updateInteractionPrompt();
+    drawControlFeedback();
   }
 
   function drawBackground() {
@@ -483,11 +514,34 @@
     context.fillText(label, SCREEN.width / 2 - 90, 498);
   }
 
+  function drawControlFeedback() {
+    if (!gameState.feedback) return;
+    context.fillStyle = "rgba(15, 10, 14, 0.88)";
+    context.strokeStyle = "#d6a46b";
+    context.lineWidth = 2;
+    context.fillRect(SCREEN.width / 2 - 150, 452, 300, 34);
+    context.strokeRect(SCREEN.width / 2 - 150, 452, 300, 34);
+    context.fillStyle = "#f5e3c1";
+    context.font = "15px system-ui";
+    context.textAlign = "center";
+    context.fillText(gameState.feedback, SCREEN.width / 2, 474);
+    context.textAlign = "left";
+  }
+
+  function showFeedback(message) {
+    gameState.feedback = message;
+    gameState.feedbackUntil = gameState.elapsedTime + 1.25;
+  }
+
   function setKeyState(code, pressed) {
     if (code === "ArrowLeft" || code === "KeyA") {
       gameState.input.left = pressed;
     } else if (code === "ArrowRight" || code === "KeyD") {
       gameState.input.right = pressed;
+    } else if (code === "KeyW") {
+      gameState.input.faster = pressed;
+    } else if (code === "KeyS") {
+      gameState.input.slower = pressed;
     }
   }
 
@@ -503,6 +557,11 @@
     gameState.activeObject = null;
     gameState.input.left = false;
     gameState.input.right = false;
+    gameState.input.faster = false;
+    gameState.input.slower = false;
+    gameState.timingAdjustment = 1;
+    gameState.feedback = "";
+    gameState.feedbackUntil = 0;
     scene.pivot.x = SCREEN.width / 2;
     scene.pendulumAngle = -0.35;
     updateHud();
@@ -516,12 +575,22 @@
 
       setKeyState(event.code, true);
       if (event.code === "KeyP" && !event.repeat) {
+        if (gameState.countdown === 0) {
+          showFeedback("Restart to begin a new attempt");
+          return;
+        }
         gameState.paused = !gameState.paused;
+        showFeedback(gameState.paused ? "Paused" : "Resumed");
       } else if (event.code === "KeyR" && !event.repeat) {
         resetGame();
       } else if (event.code === "KeyE" && !event.repeat) {
-        if (gameState.activeObject === "lever") {
+        if (gameState.paused) {
+          showFeedback("Resume before using mechanisms");
+        } else if (gameState.activeObject === "lever") {
           gameState.leverActive = !gameState.leverActive;
+          showFeedback(gameState.leverActive ? "Mechanism engaged" : "Mechanism released");
+        } else {
+          showFeedback("Move closer to the lever");
         }
       }
     });
@@ -533,6 +602,8 @@
     window.addEventListener("blur", () => {
       gameState.input.left = false;
       gameState.input.right = false;
+      gameState.input.faster = false;
+      gameState.input.slower = false;
     });
 
     hudElements.restart.addEventListener("click", resetGame);
