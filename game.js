@@ -33,6 +33,7 @@
     "KeyE",
     "KeyP",
     "KeyR",
+    "KeyN",
   ]);
 
   const gameState = {
@@ -79,6 +80,10 @@
     lastPivotX: 480,
     levelComplete: false,
     levelStep: 1,
+    dualTargetIndex: 0,
+    dualTargetTimer: 0,
+    dualTargetHits: 0,
+    movingHazardDirection: 1,
   };
 
   const scene = {
@@ -100,6 +105,15 @@
     gateOffset: 0,
     targetPulse: 0,
     target: { x: 786, y: 404, width: 76, height: 96 },
+    movingHazard: {
+      x: 480,
+      y: 378,
+      width: 52,
+      height: 40,
+      minX: 430,
+      maxX: 530,
+      speed: 85,
+    },
     platforms: [
       { x: 72, y: 418, width: 220, height: 24 },
       { x: 370, y: 418, width: 220, height: 24 },
@@ -167,6 +181,7 @@
 
     scene.gearAngle +=
       deltaTime * (gameState.mechanismActive ? 2.2 : 0.24);
+    updateMovingHazard(deltaTime);
     scene.targetPulse += deltaTime * 3;
     if (gameState.mechanismActive) {
       gameState.mechanismAnimation = Math.min(
@@ -179,12 +194,32 @@
     updatePendulumMotion(deltaTime);
     updateReferencePendulum(deltaTime);
     updateSynchronization();
+    if (
+      gameState.level === 2 &&
+      gameState.dualTargetHits === 1 &&
+      gameState.dualTargetTimer > 0 &&
+      gameState.elapsedTime > gameState.dualTargetTimer
+    ) {
+      gameState.dualTargetHits = 0;
+      gameState.dualTargetIndex = 0;
+      gameState.dualTargetTimer = 0;
+      gameState.unsuccessfulAttempts += 1;
+      resetPendulumTiming();
+      showFeedback("Precision window expired - targets reset");
+    }
 
     const bob = getPendulumBobBounds();
     const contactedObstacle = scene.obstacles.find((obstacle) =>
       circlesIntersectRect(bob, getObstacleBounds(obstacle)),
     );
     gameState.collisionActive = Boolean(contactedObstacle);
+    if (gameState.level === 2) {
+      const movingBounds = getObstacleBounds(scene.movingHazard);
+      if (circlesIntersectRect(bob, movingBounds)) {
+        gameState.collisionActive = true;
+        handleObstacleCollision(scene.movingHazard);
+      }
+    }
     if (contactedObstacle) {
       handleObstacleCollision(contactedObstacle);
     } else {
@@ -207,7 +242,7 @@
     if (portalAligned && !gameState.levelComplete) {
       gameState.levelComplete = true;
       gameState.paused = true;
-      showFeedback("Level 1 complete!");
+      showFeedback(`Level ${gameState.level} complete!`);
     }
     gameState.score =
       gameState.mechanismProgress * 100 +
@@ -277,6 +312,19 @@
         1.8,
         gameState.timingAdjustment + deltaTime * 0.7,
       );
+    }
+
+    function updateMovingHazard(deltaTime) {
+      if (gameState.level !== 2) return;
+      const hazard = scene.movingHazard;
+      hazard.x += hazard.speed * gameState.movingHazardDirection * deltaTime;
+      if (hazard.x <= hazard.minX) {
+        hazard.x = hazard.minX;
+        gameState.movingHazardDirection = 1;
+      } else if (hazard.x >= hazard.maxX) {
+        hazard.x = hazard.maxX;
+        gameState.movingHazardDirection = -1;
+      }
     }
     if (gameState.input.slower) {
       gameState.timingAdjustment = Math.max(
@@ -364,7 +412,21 @@
 
     const wasSynchronized = gameState.synchronized;
     const angleError = Math.abs(scene.pendulumAngle - reference.angle);
-    gameState.synchronized = angleAligned && positionAligned;
+    const targetAngle =
+      gameState.level === 2 &&
+      gameState.dualTargetIndex === 1
+        ? -0.35
+        : reference.angle;
+    const targetAngleAligned =
+      gameState.level === 2
+        ? Math.abs(scene.pendulumAngle - targetAngle) <=
+          gameState.synchronizationTolerance * 0.55
+        : angleAligned;
+
+    gameState.synchronized =
+      gameState.level === 2
+        ? targetAngleAligned && positionAligned
+        : angleAligned && positionAligned;
 
     if (gameState.synchronized) {
       gameState.timingQuality = Math.max(
@@ -425,6 +487,7 @@
     drawAncientArchitecture();
     drawPlatforms();
     drawObstacles();
+    drawMovingHazard();
     drawMechanisms();
     drawPendulumStructure();
     drawReferencePendulum();
@@ -560,6 +623,28 @@
       context.fillRect(10, obstacle.height - 8, obstacle.width - 20, 8);
       context.restore();
     });
+  }
+
+  function drawMovingHazard() {
+    if (gameState.level !== 2) return;
+    const hazard = scene.movingHazard;
+    context.save();
+    context.translate(hazard.x, hazard.y);
+    context.fillStyle = "#7f3636";
+    context.strokeStyle = "#ef7d6d";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(0, hazard.height);
+    context.lineTo(hazard.width / 2, 0);
+    context.lineTo(hazard.width, hazard.height);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.fillStyle = "#ef7d6d";
+    context.font = "11px system-ui";
+    context.textAlign = "center";
+    context.fillText("HAZARD", hazard.width / 2, hazard.height - 8);
+    context.restore();
   }
 
   function drawMechanisms() {
@@ -750,18 +835,37 @@
     context.fillStyle = "#ead6b1";
     context.font = "bold 18px system-ui";
     context.textAlign = "center";
-    context.fillText("LEVEL 1 - TWO-STEP SYNCHRONIZATION", 480, 138);
+    context.fillText(
+      gameState.level === 1
+        ? "LEVEL 1 - TWO-STEP SYNCHRONIZATION"
+        : "LEVEL 2 - DUAL PRECISION TARGETS",
+      480,
+      138,
+    );
     context.font = "14px system-ui";
-    context.fillText(
-      "1. Align both pendulums  2. Move to the lever and press E",
-      480,
-      164,
-    );
-    context.fillText(
-      "Then reach the glowing portal to unlock the pathway.",
-      480,
-      186,
-    );
+    if (gameState.level === 1) {
+      context.fillText(
+        "1. Align both pendulums  2. Move to the lever and press E",
+        480,
+        164,
+      );
+      context.fillText(
+        "Then reach the glowing portal to unlock the pathway.",
+        480,
+        186,
+      );
+    } else {
+      context.fillText(
+        "Hit both alternating targets with E before the precision window closes.",
+        480,
+        164,
+      );
+      context.fillText(
+        "Avoid the moving hazard and unlock the advanced mechanism.",
+        480,
+        186,
+      );
+    }
     context.textAlign = "left";
     context.restore();
   }
@@ -777,12 +881,20 @@
     context.fillStyle = "#67e8f9";
     context.font = "bold 28px system-ui";
     context.textAlign = "center";
-    context.fillText("LEVEL 1 COMPLETE", 480, 242);
+    context.fillText(
+      gameState.level === 1 ? "LEVEL 1 COMPLETE" : "LEVEL 2 COMPLETE",
+      480,
+      242,
+    );
     context.fillStyle = "#ead6b1";
     context.font = "16px system-ui";
     context.fillText("Both pendulums synchronized", 480, 272);
     context.fillText("Mechanism activated successfully", 480, 298);
-    context.fillText("Press R to restart", 480, 324);
+    context.fillText(
+      gameState.level === 1 ? "Press N for Level 2" : "Press R to restart",
+      480,
+      324,
+    );
     context.textAlign = "left";
     context.restore();
   }
@@ -963,6 +1075,7 @@
   function resetGame() {
     gameState.elapsedTime = 0;
     gameState.countdown = 90;
+    gameState.level = 1;
     gameState.score = 0;
     gameState.mechanismProgress = 0;
     gameState.paused = false;
@@ -1000,12 +1113,45 @@
     gameState.lastPivotX = 480;
     gameState.levelComplete = false;
     gameState.levelStep = 1;
+    gameState.dualTargetIndex = 0;
+    gameState.dualTargetTimer = 0;
+    gameState.dualTargetHits = 0;
+    gameState.movingHazardDirection = 1;
+    gameState.synchronizationTolerance = 0.12;
     scene.pivot.x = SCREEN.width / 2;
     scene.gateOffset = 0;
     scene.pendulumAngle = -0.35;
     scene.pendulumAngularVelocity = 0.65;
     scene.referencePendulum.angle = 0.35;
     scene.referencePendulum.angularVelocity = -0.65;
+    scene.movingHazard.x = 480;
+    updateHud();
+  }
+
+  function startLevelTwo() {
+    if (gameState.level !== 1 || !gameState.levelComplete) return;
+    gameState.level = 2;
+    gameState.levelComplete = false;
+    gameState.levelStep = 1;
+    gameState.mechanismProgress = 0;
+    gameState.mechanismActive = false;
+    gameState.pathwayUnlocked = false;
+    gameState.targetActivated = false;
+    gameState.leverActive = false;
+    gameState.paused = false;
+    gameState.countdown = 75;
+    gameState.synchronizationTolerance = 0.07;
+    gameState.dualTargetIndex = 0;
+    gameState.dualTargetTimer = 0;
+    gameState.dualTargetHits = 0;
+    scene.pivot.x = 480;
+    scene.pendulumAngle = -0.35;
+    scene.pendulumAngularVelocity = 0.65;
+    scene.referencePendulum.angle = 0.35;
+    scene.referencePendulum.angularVelocity = -0.98;
+    scene.movingHazard.x = 480;
+    gameState.movingHazardDirection = 1;
+    showFeedback("Level 2 - dual precision targets");
     updateHud();
   }
 
@@ -1025,6 +1171,8 @@
         showFeedback(gameState.paused ? "Paused" : "Resumed");
       } else if (event.code === "KeyR" && !event.repeat) {
         resetGame();
+      } else if (event.code === "KeyN" && !event.repeat) {
+        startLevelTwo();
       } else if (event.code === "KeyQ" && !event.repeat) {
         if (gameState.paused) {
           showFeedback("Resume before reversing swing");
@@ -1038,13 +1186,31 @@
         } else if (gameState.activeObject === "lever") {
           gameState.synchronizationAttempts += 1;
           if (gameState.synchronized) {
-            gameState.leverActive = true;
-            gameState.mechanismActive = true;
-            gameState.targetActivated = true;
-            gameState.pathwayUnlocked = true;
-            gameState.levelStep = 2;
-            finishTimingWindow(true);
-            showFeedback("Mechanism activated - pathway unlocked");
+            if (gameState.level === 2) {
+              gameState.dualTargetHits += 1;
+              gameState.dualTargetIndex =
+                gameState.dualTargetHits % 2;
+              if (gameState.dualTargetHits >= 2) {
+                gameState.leverActive = true;
+                gameState.mechanismActive = true;
+                gameState.targetActivated = true;
+                gameState.pathwayUnlocked = true;
+                gameState.levelStep = 2;
+                finishTimingWindow(true);
+                showFeedback("Advanced mechanism unlocked");
+              } else {
+                gameState.dualTargetTimer = gameState.elapsedTime + 1.8;
+                showFeedback("Target 1 locked - hit target 2");
+              }
+            } else {
+              gameState.leverActive = true;
+              gameState.mechanismActive = true;
+              gameState.targetActivated = true;
+              gameState.pathwayUnlocked = true;
+              gameState.levelStep = 2;
+              finishTimingWindow(true);
+              showFeedback("Mechanism activated - pathway unlocked");
+            }
           } else {
             gameState.unsuccessfulAttempts += 1;
             gameState.leverActive = false;
