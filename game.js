@@ -275,12 +275,16 @@
     let lastFrameTime = performance.now();
 
     function frame(now) {
-      const deltaTime = Math.min((now - lastFrameTime) / 1000, 0.1);
+      const elapsedSeconds = Math.max(0, (now - lastFrameTime) / 1000);
+      const deltaTime = Math.min(elapsedSeconds, 0.1);
       lastFrameTime = now;
 
       if (!gameState.paused) {
         gameState.elapsedTime += deltaTime;
-        gameState.countdown = Math.max(0, gameState.countdown - deltaTime);
+        gameState.countdown = Math.max(
+          0,
+          gameState.countdown - elapsedSeconds,
+        );
         update(deltaTime);
         updateHud();
 
@@ -469,7 +473,6 @@
       gameState.winState = true;
       gameState.loseState = false;
       gameState.failureReason = "";
-      gameState.levelStartScore = 0;
       if (!gameState.completedLevels.includes(gameState.level)) {
         gameState.completedLevels.push(gameState.level);
       }
@@ -1077,7 +1080,12 @@
   }
 
   function drawMovingHazard() {
-    if (gameState.level !== 2) return;
+    if (
+      gameState.level !== 2 &&
+      gameState.level !== 3 &&
+      gameState.level !== 4 &&
+      gameState.level !== 5
+    ) return;
     const hazard = scene.movingHazard;
     context.save();
     context.translate(hazard.x, hazard.y);
@@ -1099,7 +1107,11 @@
   }
 
   function drawMovingHazardTwo() {
-    if (gameState.level !== 3) return;
+    if (
+      gameState.level !== 3 &&
+      gameState.level !== 4 &&
+      gameState.level !== 5
+    ) return;
     const hazard = scene.movingHazardTwo;
     context.save();
     context.translate(hazard.x, hazard.y);
@@ -1117,7 +1129,7 @@
   }
 
   function drawLevelFourSystems() {
-    if (gameState.level !== 4) return;
+    if (gameState.level !== 4 && gameState.level !== 5) return;
     context.save();
     context.translate(480, 330);
     context.rotate(scene.rotatingPlatformAngle);
@@ -2013,6 +2025,13 @@
     gameState.dualTargetHits = 0;
     gameState.coordinationHits = 0;
     gameState.sequenceStage = 1;
+    gameState.timedBarrierOpen = false;
+    gameState.thirdPendulumAlignment = false;
+    gameState.fourthPendulumAlignment = false;
+    gameState.timingWindowActive = false;
+    gameState.trail = [];
+    gameState.effects = [];
+    gameState.victoryParticles = [];
     gameState.completedLevels = gameState.completedLevels.filter(
       (completedLevel) => completedLevel !== level,
     );
@@ -2060,8 +2079,7 @@
         gameState.paused = !gameState.paused;
         showFeedback(gameState.paused ? "Paused" : "Resumed");
       } else if (event.code === "KeyR" && !event.repeat) {
-        if (gameState.loseState) retryCurrentLevel();
-        else resetGame();
+        retryCurrentLevel();
       } else if (event.code === "KeyN" && !event.repeat) {
         startLevelTwo();
       } else if (event.code === "KeyM" && !event.repeat) {
@@ -2197,13 +2215,7 @@
       gameState.input.slower = false;
     });
 
-    hudElements.restart.addEventListener("click", () => {
-      if (gameState.loseState || gameState.levelComplete) {
-        retryCurrentLevel();
-      } else {
-        retryCurrentLevel();
-      }
-    });
+    hudElements.restart.addEventListener("click", retryCurrentLevel);
     hudElements.sound.addEventListener("click", toggleSound);
   }
 
