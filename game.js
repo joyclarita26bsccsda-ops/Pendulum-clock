@@ -61,7 +61,7 @@
     timingAdjustment: 1,
     feedback: "",
     feedbackUntil: 0,
-    synchronizationTolerance: 0.12,
+    synchronizationTolerance: 0.22,
     synchronized: false,
     synchronizationAttempts: 0,
     unsuccessfulAttempts: 0,
@@ -737,7 +737,7 @@
       reference.length,
       reference.angle,
     );
-    const positionTolerance = 22;
+    const positionTolerance = 32;
     const angleAligned =
       Math.abs(scene.pendulumAngle - reference.angle) <=
       gameState.synchronizationTolerance;
@@ -757,19 +757,19 @@
     const targetAngleAligned =
       gameState.level === 2
         ? Math.abs(scene.pendulumAngle - targetAngle) <=
-          gameState.synchronizationTolerance * 0.55
+          gameState.synchronizationTolerance * 0.8
         : angleAligned;
 
     const thirdAngleAligned =
       (gameState.level === 3 || gameState.level === 5) &&
       Math.abs(
         scene.pendulumAngle - scene.thirdPendulum.angle,
-      ) <= gameState.synchronizationTolerance * 0.45;
+      ) <= gameState.synchronizationTolerance * 0.75;
     const fourthAngleAligned =
       gameState.level === 5 &&
       Math.abs(
         scene.pendulumAngle - scene.fourthPendulum.angle,
-      ) <= gameState.synchronizationTolerance * 0.35;
+      ) <= gameState.synchronizationTolerance * 0.65;
     gameState.thirdPendulumAlignment =
       gameState.level === 3 || gameState.level === 5
         ? thirdAngleAligned
@@ -850,6 +850,13 @@
   function resetPendulumTiming() {
     scene.pendulumAngle = -0.35;
     scene.pendulumAngularVelocity = 0.65;
+    scene.referencePendulum.angle = 0.35;
+    scene.referencePendulum.angularVelocity = -0.65;
+    scene.thirdPendulum.angle = -0.26;
+    scene.thirdPendulum.angularVelocity = 0.82;
+    scene.fourthPendulum.angle = 0.22;
+    scene.fourthPendulum.angularVelocity = -1.05;
+    gameState.timingAdjustment = 1;
   }
 
   function render() {
