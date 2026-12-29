@@ -100,7 +100,17 @@
     finalTargetHits: 0,
     finalWindowEnd: 0,
     fourthPendulumAlignment: false,
+    loseState: false,
+    completedLevels: [],
   };
+
+  const LEVEL_DURATIONS = Object.freeze({
+    1: 90,
+    2: 75,
+    3: 60,
+    4: 50,
+    5: 45,
+  });
 
   const scene = {
     background: "#140f17",
@@ -187,8 +197,11 @@
         update(deltaTime);
         updateHud();
 
-        if (gameState.countdown === 0) {
+        if (gameState.countdown <= 0) {
+          gameState.countdown = 0;
           gameState.paused = true;
+          gameState.loseState = true;
+          showFeedback("Time expired - press R to retry");
         }
       }
 
@@ -358,6 +371,9 @@
     if (portalAligned && !gameState.levelComplete) {
       gameState.levelComplete = true;
       gameState.paused = true;
+      if (!gameState.completedLevels.includes(gameState.level)) {
+        gameState.completedLevels.push(gameState.level);
+      }
       showFeedback(`Level ${gameState.level} complete!`);
     }
     gameState.score =
@@ -731,7 +747,9 @@
     drawMechanicalTarget();
     drawTimingIndicator();
     drawLevelInstructions();
+    drawProgressIndicator();
     drawCompletionFeedback();
+    drawLoseState();
     updateInteractionPrompt();
     drawControlFeedback();
   }
@@ -1260,6 +1278,25 @@
     context.restore();
   }
 
+  function drawProgressIndicator() {
+    const completed = gameState.completedLevels.length;
+    context.save();
+    context.fillStyle = "rgba(15, 10, 14, 0.82)";
+    context.fillRect(704, 96, 220, 32);
+    context.strokeStyle = "#806044";
+    context.strokeRect(704, 96, 220, 32);
+    context.fillStyle = "#ead6b1";
+    context.font = "13px system-ui";
+    context.textAlign = "center";
+    context.fillText(
+      `STAGES: ${completed}/5`,
+      814,
+      117,
+    );
+    context.textAlign = "left";
+    context.restore();
+  }
+
   function drawCompletionFeedback() {
     if (!gameState.levelComplete) return;
     context.save();
@@ -1306,6 +1343,26 @@
       480,
       368,
     );
+    context.textAlign = "left";
+    context.restore();
+  }
+
+  function drawLoseState() {
+    if (!gameState.loseState) return;
+    context.save();
+    context.fillStyle = "rgba(15, 10, 14, 0.9)";
+    context.strokeStyle = "#ef7d6d";
+    context.lineWidth = 3;
+    context.fillRect(285, 198, 390, 144);
+    context.strokeRect(285, 198, 390, 144);
+    context.fillStyle = "#ef7d6d";
+    context.font = "bold 28px system-ui";
+    context.textAlign = "center";
+    context.fillText("TIME EXPIRED", 480, 242);
+    context.fillStyle = "#ead6b1";
+    context.font = "16px system-ui";
+    context.fillText(`Level ${gameState.level} failed`, 480, 272);
+    context.fillText("Press R to retry", 480, 298);
     context.textAlign = "left";
     context.restore();
   }
@@ -1490,7 +1547,7 @@
 
   function resetGame() {
     gameState.elapsedTime = 0;
-    gameState.countdown = 90;
+    gameState.countdown = LEVEL_DURATIONS[1];
     gameState.level = 1;
     gameState.score = 0;
     gameState.mechanismProgress = 0;
@@ -1523,6 +1580,8 @@
     gameState.synchronizationPoints = 0;
     gameState.accuracyBonus = 0;
     gameState.activationPoints = 0;
+    gameState.loseState = false;
+    gameState.completedLevels = [];
     gameState.collisionPenalty = 0;
     gameState.mechanismActive = false;
     gameState.mechanismAnimation = 0;
@@ -1565,7 +1624,10 @@
   }
 
   function startLevelTwo() {
-    if (gameState.level !== 1 || !gameState.levelComplete) return;
+    if (
+      gameState.level !== 1 ||
+      !gameState.completedLevels.includes(1)
+    ) return;
     gameState.level = 2;
     gameState.levelComplete = false;
     gameState.levelStep = 1;
@@ -1575,7 +1637,8 @@
     gameState.targetActivated = false;
     gameState.leverActive = false;
     gameState.paused = false;
-    gameState.countdown = 75;
+    gameState.countdown = LEVEL_DURATIONS[2];
+    gameState.loseState = false;
     gameState.synchronizationTolerance = 0.07;
     gameState.dualTargetIndex = 0;
     gameState.dualTargetTimer = 0;
@@ -1592,7 +1655,10 @@
   }
 
   function startLevelThree() {
-    if (gameState.level !== 2 || !gameState.levelComplete) return;
+    if (
+      gameState.level !== 2 ||
+      !gameState.completedLevels.includes(2)
+    ) return;
     gameState.level = 3;
     gameState.levelComplete = false;
     gameState.levelStep = 1;
@@ -1602,7 +1668,8 @@
     gameState.targetActivated = false;
     gameState.leverActive = false;
     gameState.paused = false;
-    gameState.countdown = 60;
+    gameState.countdown = LEVEL_DURATIONS[3];
+    gameState.loseState = false;
     gameState.synchronizationTolerance = 0.05;
     gameState.coordinationHits = 0;
     gameState.coordinationWindowEnd = 0;
@@ -1621,7 +1688,10 @@
   }
 
   function startLevelFour() {
-    if (gameState.level !== 3 || !gameState.levelComplete) return;
+    if (
+      gameState.level !== 3 ||
+      !gameState.completedLevels.includes(3)
+    ) return;
     gameState.level = 4;
     gameState.levelComplete = false;
     gameState.levelStep = 1;
@@ -1632,7 +1702,8 @@
     gameState.targetActivated = false;
     gameState.leverActive = false;
     gameState.paused = false;
-    gameState.countdown = 50;
+    gameState.countdown = LEVEL_DURATIONS[4];
+    gameState.loseState = false;
     gameState.synchronizationTolerance = 0.04;
     gameState.timedBarrierOpen = false;
     scene.pivot.x = 480;
@@ -1650,7 +1721,10 @@
   }
 
   function startLevelFive() {
-    if (gameState.level !== 4 || !gameState.levelComplete) return;
+    if (
+      gameState.level !== 4 ||
+      !gameState.completedLevels.includes(4)
+    ) return;
     gameState.level = 5;
     gameState.levelComplete = false;
     gameState.levelStep = 1;
@@ -1660,7 +1734,8 @@
     gameState.targetActivated = false;
     gameState.leverActive = false;
     gameState.paused = false;
-    gameState.countdown = 45;
+    gameState.countdown = LEVEL_DURATIONS[5];
+    gameState.loseState = false;
     gameState.synchronizationTolerance = 0.035;
     gameState.finalTargetHits = 0;
     gameState.finalWindowEnd = 0;
@@ -1688,7 +1763,7 @@
 
       setKeyState(event.code, true);
       if (event.code === "KeyP" && !event.repeat) {
-        if (gameState.countdown === 0) {
+        if (gameState.countdown === 0 || gameState.loseState) {
           showFeedback("Restart to begin a new attempt");
           return;
         }
