@@ -37,6 +37,7 @@
     "KeyM",
     "KeyX",
     "KeyV",
+    "Enter",
   ]);
 
   const gameState = {
@@ -101,6 +102,9 @@
     finalWindowEnd: 0,
     fourthPendulumAlignment: false,
     loseState: false,
+    winState: false,
+    failureReason: "",
+    levelStartScore: 0,
     completedLevels: [],
   };
 
@@ -201,6 +205,8 @@
           gameState.countdown = 0;
           gameState.paused = true;
           gameState.loseState = true;
+          gameState.winState = false;
+          gameState.failureReason = "Timer expired";
           showFeedback("Time expired - press R to retry");
         }
       }
@@ -371,6 +377,11 @@
     if (portalAligned && !gameState.levelComplete) {
       gameState.levelComplete = true;
       gameState.paused = true;
+      gameState.winState = true;
+      gameState.loseState = false;
+      gameState.winState = false;
+      gameState.failureReason = "";
+      gameState.levelStartScore = 0;
       if (!gameState.completedLevels.includes(gameState.level)) {
         gameState.completedLevels.push(gameState.level);
       }
@@ -1298,7 +1309,7 @@
   }
 
   function drawCompletionFeedback() {
-    if (!gameState.levelComplete) return;
+    if (!gameState.levelComplete || !gameState.winState) return;
     context.save();
     context.fillStyle = "rgba(15, 10, 14, 0.88)";
     context.strokeStyle = "#67e8f9";
@@ -1331,6 +1342,13 @@
       344,
     );
     context.fillText(
+      gameState.level === 5
+        ? "All mechanisms synchronized"
+        : "Press Enter for the next level",
+      480,
+      368,
+    );
+    context.fillText(
       gameState.level === 1
         ? "Press N for Level 2"
         : gameState.level === 2
@@ -1341,7 +1359,7 @@
               ? "Press V for Level 5"
               : "Press R to restart",
       480,
-      368,
+      392,
     );
     context.textAlign = "left";
     context.restore();
@@ -1353,8 +1371,8 @@
     context.fillStyle = "rgba(15, 10, 14, 0.9)";
     context.strokeStyle = "#ef7d6d";
     context.lineWidth = 3;
-    context.fillRect(285, 198, 390, 144);
-    context.strokeRect(285, 198, 390, 144);
+    context.fillRect(285, 198, 390, 176);
+    context.strokeRect(285, 198, 390, 176);
     context.fillStyle = "#ef7d6d";
     context.font = "bold 28px system-ui";
     context.textAlign = "center";
@@ -1362,7 +1380,13 @@
     context.fillStyle = "#ead6b1";
     context.font = "16px system-ui";
     context.fillText(`Level ${gameState.level} failed`, 480, 272);
-    context.fillText("Press R to retry", 480, 298);
+    context.fillText(`Score: ${gameState.score}`, 480, 298);
+    context.fillText(
+      gameState.failureReason || "Objective incomplete",
+      480,
+      322,
+    );
+    context.fillText("Press R to retry", 480, 346);
     context.textAlign = "left";
     context.restore();
   }
@@ -1629,6 +1653,9 @@
       !gameState.completedLevels.includes(1)
     ) return;
     gameState.level = 2;
+    gameState.winState = false;
+    gameState.loseState = false;
+    gameState.levelStartScore = gameState.cumulativeScore;
     gameState.levelComplete = false;
     gameState.levelStep = 1;
     gameState.mechanismProgress = 0;
@@ -1660,6 +1687,9 @@
       !gameState.completedLevels.includes(2)
     ) return;
     gameState.level = 3;
+    gameState.winState = false;
+    gameState.loseState = false;
+    gameState.levelStartScore = gameState.cumulativeScore;
     gameState.levelComplete = false;
     gameState.levelStep = 1;
     gameState.mechanismProgress = 0;
@@ -1693,6 +1723,9 @@
       !gameState.completedLevels.includes(3)
     ) return;
     gameState.level = 4;
+    gameState.winState = false;
+    gameState.loseState = false;
+    gameState.levelStartScore = gameState.cumulativeScore;
     gameState.levelComplete = false;
     gameState.levelStep = 1;
     gameState.sequenceStage = 1;
@@ -1726,6 +1759,9 @@
       !gameState.completedLevels.includes(4)
     ) return;
     gameState.level = 5;
+    gameState.winState = false;
+    gameState.loseState = false;
+    gameState.levelStartScore = gameState.cumulativeScore;
     gameState.levelComplete = false;
     gameState.levelStep = 1;
     gameState.mechanismProgress = 0;
@@ -1755,6 +1791,68 @@
     updateHud();
   }
 
+  function retryCurrentLevel() {
+    const level = gameState.level;
+    const duration = LEVEL_DURATIONS[level];
+    gameState.elapsedTime = 0;
+    gameState.countdown = duration;
+    gameState.score = gameState.levelStartScore;
+    gameState.cumulativeScore = gameState.levelStartScore;
+    gameState.mechanismProgress = 0;
+    gameState.paused = false;
+    gameState.loseState = false;
+    gameState.winState = false;
+    gameState.levelComplete = false;
+    gameState.failureReason = "";
+    gameState.leverActive = false;
+    gameState.mechanismActive = false;
+    gameState.pathwayUnlocked = false;
+    gameState.targetActivated = false;
+    gameState.mechanismAnimation = 0;
+    gameState.timingPoints = 0;
+    gameState.synchronizationPoints = 0;
+    gameState.accuracyBonus = 0;
+    gameState.activationPoints = 0;
+    gameState.collisionPenalty = 0;
+    gameState.timingAccuracy = 0;
+    gameState.timingQuality = 0;
+    gameState.synchronized = false;
+    gameState.collisionActive = false;
+    gameState.collisionCooldown = 0;
+    gameState.finalTargetHits = 0;
+    gameState.dualTargetHits = 0;
+    gameState.coordinationHits = 0;
+    gameState.sequenceStage = 1;
+    gameState.completedLevels = gameState.completedLevels.filter(
+      (completedLevel) => completedLevel !== level,
+    );
+    scene.pivot.x = 480;
+    scene.gateOffset = 0;
+    scene.pendulumAngle = -0.35;
+    scene.pendulumAngularVelocity = 0.65;
+    scene.referencePendulum.angle = 0.35;
+    scene.referencePendulum.angularVelocity =
+      level === 1 ? -0.65 : level === 2 ? -0.98 : level === 3 ? -1.18 : level === 4 ? -1.35 : -1.5;
+    scene.thirdPendulum.angle = -0.26;
+    scene.thirdPendulum.angularVelocity = level === 4 ? 1.05 : 0.82;
+    scene.fourthPendulum.angle = 0.22;
+    scene.fourthPendulum.angularVelocity = -1.05;
+    scene.movingHazard.x = level === 5 ? 430 : 480;
+    scene.movingHazardTwo.x = level === 5 ? 770 : 720;
+    scene.rotatingPlatformAngle = 0;
+    showFeedback(`Level ${level} restored`);
+    updateHud();
+  }
+
+  function advanceToNextLevel() {
+    if (!gameState.winState) return;
+    if (gameState.level === 1) startLevelTwo();
+    else if (gameState.level === 2) startLevelThree();
+    else if (gameState.level === 3) startLevelFour();
+    else if (gameState.level === 4) startLevelFive();
+    else showFeedback("All five levels complete!");
+  }
+
   function configureKeyboardControls() {
     window.addEventListener("keydown", (event) => {
       if (CONTROL_KEYS.includes(event.code)) {
@@ -1762,7 +1860,9 @@
       }
 
       setKeyState(event.code, true);
-      if (event.code === "KeyP" && !event.repeat) {
+      if (event.code === "Enter" && !event.repeat) {
+        advanceToNextLevel();
+      } else if (event.code === "KeyP" && !event.repeat) {
         if (gameState.countdown === 0 || gameState.loseState) {
           showFeedback("Restart to begin a new attempt");
           return;
@@ -1770,7 +1870,8 @@
         gameState.paused = !gameState.paused;
         showFeedback(gameState.paused ? "Paused" : "Resumed");
       } else if (event.code === "KeyR" && !event.repeat) {
-        resetGame();
+        if (gameState.loseState) retryCurrentLevel();
+        else resetGame();
       } else if (event.code === "KeyN" && !event.repeat) {
         startLevelTwo();
       } else if (event.code === "KeyM" && !event.repeat) {
