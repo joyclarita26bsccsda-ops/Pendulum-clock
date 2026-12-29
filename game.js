@@ -59,6 +59,16 @@
     synchronized: false,
     synchronizationAttempts: 0,
     unsuccessfulAttempts: 0,
+    timingWindowActive: false,
+    timingWindowStart: 0,
+    timingWindowDuration: 0,
+    timingInterval: 0,
+    lastTimingWindowDuration: 0,
+    timingAccuracy: 0,
+    timingHits: 0,
+    timingMisses: 0,
+    timingPoints: 0,
+    timingQuality: 0,
   };
 
   const scene = {
@@ -159,6 +169,7 @@
     );
     gameState.score =
       gameState.mechanismProgress * 100 +
+      gameState.timingPoints +
       Math.max(0, Math.floor(gameState.countdown));
 
     if (gameState.feedbackUntil > 0 && gameState.elapsedTime >= gameState.feedbackUntil) {
@@ -258,7 +269,61 @@
         primaryPosition.y - referencePosition.y,
       ) <= positionTolerance;
 
+    const wasSynchronized = gameState.synchronized;
+    const angleError = Math.abs(scene.pendulumAngle - reference.angle);
     gameState.synchronized = angleAligned && positionAligned;
+
+    if (gameState.synchronized) {
+      gameState.timingQuality = Math.max(
+        0,
+        1 - angleError / gameState.synchronizationTolerance,
+      );
+      gameState.timingAccuracy = gameState.timingQuality * 100;
+    } else {
+      gameState.timingQuality = 0;
+    }
+
+    if (!wasSynchronized && gameState.synchronized) {
+      gameState.timingWindowActive = true;
+      gameState.timingWindowStart = gameState.elapsedTime;
+      gameState.timingInterval =
+        gameState.lastTimingWindowDuration > 0
+          ? gameState.elapsedTime -
+            (gameState.timingWindowStart - gameState.lastTimingWindowDuration)
+          : 0;
+    } else if (
+      wasSynchronized &&
+      !gameState.synchronized &&
+      gameState.timingWindowActive
+    ) {
+      finishTimingWindow(false);
+    }
+  }
+
+  function finishTimingWindow(successful) {
+    if (!gameState.timingWindowActive) return;
+    gameState.timingWindowDuration =
+      gameState.elapsedTime - gameState.timingWindowStart;
+    gameState.lastTimingWindowDuration = gameState.timingWindowDuration;
+    gameState.timingWindowActive = false;
+
+    if (successful) {
+      gameState.timingHits += 1;
+      const precisionReward = Math.round(500 * gameState.timingQuality);
+      gameState.timingPoints += precisionReward;
+      showFeedback(`Perfect timing +${precisionReward}`);
+    } else {
+      gameState.timingMisses += 1;
+      gameState.unsuccessfulAttempts += 1;
+      gameState.leverActive = false;
+      resetPendulumTiming();
+      showFeedback("Timing window missed - attempt reset");
+    }
+  }
+
+  function resetPendulumTiming() {
+    scene.pendulumAngle = -0.35;
+    scene.pendulumAngularVelocity = 0.65;
   }
 
   function render() {
@@ -271,6 +336,7 @@
     drawPendulumStructure();
     drawReferencePendulum();
     drawInteractiveObjects();
+    drawTimingIndicator();
     updateInteractionPrompt();
     drawControlFeedback();
   }
@@ -538,6 +604,45 @@
     context.restore();
   }
 
+  function drawTimingIndicator() {
+    const centerX = 480;
+    const centerY = 72;
+    const radius = 27;
+    const quality = gameState.timingQuality;
+
+    context.save();
+    context.strokeStyle = "rgba(128, 96, 68, 0.8)";
+    context.lineWidth = 6;
+    context.beginPath();
+    context.arc(centerX, centerY, radius, -Math.PI / 2, Math.PI * 1.5);
+    context.stroke();
+
+    context.strokeStyle = gameState.synchronized ? "#67e8f9" : "#d6a46b";
+    context.lineWidth = 6;
+    context.beginPath();
+    context.arc(
+      centerX,
+      centerY,
+      radius,
+      -Math.PI / 2,
+      -Math.PI / 2 + Math.PI * 2 * quality,
+    );
+    context.stroke();
+
+    context.fillStyle = gameState.synchronized ? "#67e8f9" : "#ead6b1";
+    context.font = "12px system-ui";
+    context.textAlign = "center";
+    context.fillText(
+      gameState.synchronized
+        ? `${Math.round(gameState.timingAccuracy)}%`
+        : "TIMING",
+      centerX,
+      centerY + 4,
+    );
+    context.textAlign = "left";
+    context.restore();
+  }
+
   function getPendulumBobBounds() {
     const centerX =
       scene.pivot.x + Math.sin(scene.pendulumAngle) * scene.pendulumLength;
@@ -694,6 +799,16 @@
     gameState.synchronized = false;
     gameState.synchronizationAttempts = 0;
     gameState.unsuccessfulAttempts = 0;
+    gameState.timingWindowActive = false;
+    gameState.timingWindowStart = 0;
+    gameState.timingWindowDuration = 0;
+    gameState.timingInterval = 0;
+    gameState.lastTimingWindowDuration = 0;
+    gameState.timingAccuracy = 0;
+    gameState.timingHits = 0;
+    gameState.timingMisses = 0;
+    gameState.timingPoints = 0;
+    gameState.timingQuality = 0;
     scene.pivot.x = SCREEN.width / 2;
     scene.pendulumAngle = -0.35;
     scene.pendulumAngularVelocity = 0.65;
@@ -732,12 +847,11 @@
           gameState.synchronizationAttempts += 1;
           if (gameState.synchronized) {
             gameState.leverActive = true;
-            showFeedback("Synchronization successful");
+            finishTimingWindow(true);
           } else {
             gameState.unsuccessfulAttempts += 1;
             gameState.leverActive = false;
-            scene.pendulumAngle = -0.35;
-            scene.pendulumAngularVelocity = 0.65;
+            resetPendulumTiming();
             showFeedback("Timing missed - attempt reset");
           }
         } else {
