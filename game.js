@@ -55,6 +55,10 @@
     timingAdjustment: 1,
     feedback: "",
     feedbackUntil: 0,
+    synchronizationTolerance: 0.12,
+    synchronized: false,
+    synchronizationAttempts: 0,
+    unsuccessfulAttempts: 0,
   };
 
   const scene = {
@@ -65,6 +69,13 @@
     pendulumAngularVelocity: 0.65,
     pendulumGravity: 9.81,
     pendulumDamping: 0.035,
+    referencePendulum: {
+      x: 480,
+      y: 112,
+      length: 250,
+      angle: 0.35,
+      angularVelocity: -0.65,
+    },
     gearAngle: 0,
     platforms: [
       { x: 72, y: 418, width: 220, height: 24 },
@@ -103,28 +114,6 @@
         }
       }
 
-      function updatePendulumMotion(deltaTime) {
-        const effectiveGravity =
-          scene.pendulumGravity * gameState.timingAdjustment;
-        const angularAcceleration =
-          -(effectiveGravity / scene.pendulumLength) *
-          Math.sin(scene.pendulumAngle);
-        scene.pendulumAngularVelocity +=
-          (angularAcceleration -
-            scene.pendulumDamping * scene.pendulumAngularVelocity) *
-          deltaTime;
-        scene.pendulumAngle += scene.pendulumAngularVelocity * deltaTime;
-
-        const maximumAngle = Math.PI * 0.48;
-        if (scene.pendulumAngle > maximumAngle) {
-          scene.pendulumAngle = maximumAngle;
-          scene.pendulumAngularVelocity *= -0.72;
-        } else if (scene.pendulumAngle < -maximumAngle) {
-          scene.pendulumAngle = -maximumAngle;
-          scene.pendulumAngularVelocity *= -0.72;
-        }
-      }
-
       render();
       requestAnimationFrame(frame);
     }
@@ -149,6 +138,8 @@
     scene.gearAngle += deltaTime * (gameState.leverActive ? 0.9 : 0.24);
     updateTimingAdjustment(deltaTime);
     updatePendulumMotion(deltaTime);
+    updateReferencePendulum(deltaTime);
+    updateSynchronization();
 
     const bob = getPendulumBobBounds();
     gameState.collisionActive = scene.obstacles.some((obstacle) =>
@@ -191,6 +182,85 @@
     }
   }
 
+  function updatePendulumMotion(deltaTime) {
+    const effectiveGravity =
+      scene.pendulumGravity * gameState.timingAdjustment;
+    const angularAcceleration =
+      -(effectiveGravity / scene.pendulumLength) *
+      Math.sin(scene.pendulumAngle);
+    scene.pendulumAngularVelocity +=
+      (angularAcceleration -
+        scene.pendulumDamping * scene.pendulumAngularVelocity) *
+      deltaTime;
+    scene.pendulumAngle += scene.pendulumAngularVelocity * deltaTime;
+    constrainPendulumMotion(deltaTime);
+  }
+
+  function updateReferencePendulum(deltaTime) {
+    const reference = scene.referencePendulum;
+    const angularAcceleration =
+      -(scene.pendulumGravity / reference.length) * Math.sin(reference.angle);
+    reference.angularVelocity +=
+      (angularAcceleration -
+        scene.pendulumDamping * reference.angularVelocity) *
+      deltaTime;
+    reference.angle += reference.angularVelocity * deltaTime;
+
+    const maximumAngle = Math.PI * 0.48;
+    if (reference.angle > maximumAngle) {
+      reference.angle = maximumAngle;
+      reference.angularVelocity *= -0.72;
+    } else if (reference.angle < -maximumAngle) {
+      reference.angle = -maximumAngle;
+      reference.angularVelocity *= -0.72;
+    }
+  }
+
+  function constrainPendulumMotion() {
+    const maximumAngle = Math.PI * 0.48;
+    if (scene.pendulumAngle > maximumAngle) {
+      scene.pendulumAngle = maximumAngle;
+      scene.pendulumAngularVelocity *= -0.72;
+    } else if (scene.pendulumAngle < -maximumAngle) {
+      scene.pendulumAngle = -maximumAngle;
+      scene.pendulumAngularVelocity *= -0.72;
+    }
+  }
+
+  function getPendulumPosition(pivotX, pivotY, length, angle) {
+    return {
+      x: pivotX + Math.sin(angle) * length,
+      y: pivotY + Math.cos(angle) * length,
+    };
+  }
+
+  function updateSynchronization() {
+    const reference = scene.referencePendulum;
+    const primaryPosition = getPendulumPosition(
+      scene.pivot.x,
+      scene.pivot.y,
+      scene.pendulumLength,
+      scene.pendulumAngle,
+    );
+    const referencePosition = getPendulumPosition(
+      reference.x,
+      reference.y,
+      reference.length,
+      reference.angle,
+    );
+    const positionTolerance = 22;
+    const angleAligned =
+      Math.abs(scene.pendulumAngle - reference.angle) <=
+      gameState.synchronizationTolerance;
+    const positionAligned =
+      Math.hypot(
+        primaryPosition.x - referencePosition.x,
+        primaryPosition.y - referencePosition.y,
+      ) <= positionTolerance;
+
+    gameState.synchronized = angleAligned && positionAligned;
+  }
+
   function render() {
     context.clearRect(0, 0, SCREEN.width, SCREEN.height);
     drawBackground();
@@ -199,6 +269,7 @@
     drawObstacles();
     drawMechanisms();
     drawPendulumStructure();
+    drawReferencePendulum();
     drawInteractiveObjects();
     updateInteractionPrompt();
     drawControlFeedback();
@@ -437,6 +508,36 @@
     context.restore();
   }
 
+  function drawReferencePendulum() {
+    const reference = scene.referencePendulum;
+    context.save();
+    context.strokeStyle = gameState.synchronized ? "#67e8f9" : "#806044";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(reference.x, reference.y);
+    context.lineTo(
+      reference.x + Math.sin(reference.angle) * reference.length,
+      reference.y + Math.cos(reference.angle) * reference.length,
+    );
+    context.stroke();
+
+    drawPivotPoint(reference.x, reference.y, 9);
+    context.fillStyle = gameState.synchronized ? "#67e8f9" : "#9f7a58";
+    context.strokeStyle = "#49362e";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(
+      reference.x + Math.sin(reference.angle) * reference.length,
+      reference.y + Math.cos(reference.angle) * reference.length,
+      14,
+      0,
+      Math.PI * 2,
+    );
+    context.fill();
+    context.stroke();
+    context.restore();
+  }
+
   function getPendulumBobBounds() {
     const centerX =
       scene.pivot.x + Math.sin(scene.pendulumAngle) * scene.pendulumLength;
@@ -535,6 +636,11 @@
     context.fillStyle = "#f5e3c1";
     context.font = "16px system-ui";
     context.fillText(label, SCREEN.width / 2 - 90, 498);
+
+    if (gameState.synchronized) {
+      context.fillStyle = "#67e8f9";
+      context.fillText("ALIGNMENT LOCKED", SCREEN.width / 2 - 76, 474);
+    }
   }
 
   function drawControlFeedback() {
@@ -585,9 +691,14 @@
     gameState.timingAdjustment = 1;
     gameState.feedback = "";
     gameState.feedbackUntil = 0;
+    gameState.synchronized = false;
+    gameState.synchronizationAttempts = 0;
+    gameState.unsuccessfulAttempts = 0;
     scene.pivot.x = SCREEN.width / 2;
     scene.pendulumAngle = -0.35;
     scene.pendulumAngularVelocity = 0.65;
+    scene.referencePendulum.angle = 0.35;
+    scene.referencePendulum.angularVelocity = -0.65;
     updateHud();
   }
 
@@ -618,8 +729,17 @@
         if (gameState.paused) {
           showFeedback("Resume before using mechanisms");
         } else if (gameState.activeObject === "lever") {
-          gameState.leverActive = !gameState.leverActive;
-          showFeedback(gameState.leverActive ? "Mechanism engaged" : "Mechanism released");
+          gameState.synchronizationAttempts += 1;
+          if (gameState.synchronized) {
+            gameState.leverActive = true;
+            showFeedback("Synchronization successful");
+          } else {
+            gameState.unsuccessfulAttempts += 1;
+            gameState.leverActive = false;
+            scene.pendulumAngle = -0.35;
+            scene.pendulumAngularVelocity = 0.65;
+            showFeedback("Timing missed - attempt reset");
+          }
         } else {
           showFeedback("Move closer to the lever");
         }
