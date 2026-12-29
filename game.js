@@ -12,6 +12,7 @@
     "KeyD",
     "KeyP",
     "KeyR",
+    "KeyE",
   ]);
 
   const gameState = {
@@ -22,12 +23,28 @@
       left: false,
       right: false,
     },
+    leverActive: false,
+    activeObject: null,
   };
 
   const scene = {
-    background: "#020617",
-    pivot: { x: SCREEN.width / 2, y: 120 },
+    background: "#140f17",
+    pivot: { x: SCREEN.width / 2, y: 112 },
     pendulumLength: 250,
+    gearAngle: 0,
+    platforms: [
+      { x: 72, y: 418, width: 220, height: 24 },
+      { x: 370, y: 418, width: 220, height: 24 },
+      { x: 668, y: 418, width: 220, height: 24 },
+      { x: 182, y: 310, width: 150, height: 18 },
+      { x: 628, y: 310, width: 150, height: 18 },
+    ],
+    mechanisms: [
+      { x: 96, y: 174, radius: 44 },
+      { x: 864, y: 174, radius: 44 },
+    ],
+    lever: { x: 184, y: 404 },
+    portal: { x: 786, y: 404 },
   };
 
   function createGameEngine() {
@@ -62,44 +79,258 @@
         Math.min(SCREEN.width - 100, scene.pivot.x + direction * 180 * deltaTime),
       );
     }
+
+    scene.gearAngle += deltaTime * (gameState.leverActive ? 0.9 : 0.24);
+    const leverDistance = Math.abs(scene.pivot.x - scene.lever.x);
+    gameState.activeObject =
+      leverDistance < 58 ? "lever" : Math.abs(scene.pivot.x - scene.portal.x) < 58
+        ? "portal"
+        : null;
   }
 
   function render() {
     context.clearRect(0, 0, SCREEN.width, SCREEN.height);
-    context.fillStyle = scene.background;
+    drawBackground();
+    drawAncientArchitecture();
+    drawPlatforms();
+    drawMechanisms();
+    drawPendulumStructure();
+    drawInteractiveObjects();
+    drawHud();
+  }
+
+  function drawBackground() {
+    const gradient = context.createLinearGradient(0, 0, 0, SCREEN.height);
+    gradient.addColorStop(0, "#24191e");
+    gradient.addColorStop(0.55, scene.background);
+    gradient.addColorStop(1, "#09090d");
+    context.fillStyle = gradient;
     context.fillRect(0, 0, SCREEN.width, SCREEN.height);
 
-    context.strokeStyle = "#334155";
-    context.lineWidth = 2;
+    context.fillStyle = "rgba(206, 143, 67, 0.06)";
+    for (let y = 38; y < SCREEN.height; y += 64) {
+      context.fillRect(0, y, SCREEN.width, 2);
+    }
+
+    context.strokeStyle = "rgba(180, 115, 54, 0.16)";
+    context.lineWidth = 1;
+    for (let x = 24; x < SCREEN.width; x += 48) {
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x - 80, SCREEN.height);
+      context.stroke();
+    }
+
+    context.fillStyle = "rgba(244, 196, 108, 0.08)";
     context.beginPath();
-    context.moveTo(80, 420);
-    context.lineTo(SCREEN.width - 80, 420);
+    context.arc(SCREEN.width / 2, 210, 190, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  function drawAncientArchitecture() {
+    context.fillStyle = "#30262b";
+    context.strokeStyle = "#806044";
+    context.lineWidth = 3;
+
+    const pillars = [28, 104, 856, 932];
+    pillars.forEach((x) => {
+      context.fillRect(x, 72, 24, 346);
+      context.strokeRect(x, 72, 24, 346);
+      context.fillRect(x - 10, 54, 44, 18);
+      context.strokeRect(x - 10, 54, 44, 18);
+    });
+
+    context.beginPath();
+    context.moveTo(40, 72);
+    context.bezierCurveTo(80, 18, 880, 18, 920, 72);
+    context.lineWidth = 12;
     context.stroke();
 
-    context.fillStyle = "#94a3b8";
+    context.strokeStyle = "#4f3a31";
+    context.lineWidth = 2;
     context.beginPath();
-    context.arc(scene.pivot.x, scene.pivot.y, 10, 0, Math.PI * 2);
+    context.moveTo(52, 96);
+    context.bezierCurveTo(160, 58, 800, 58, 908, 96);
+    context.stroke();
+
+    context.fillStyle = "#1d171b";
+    context.fillRect(420, 64, 120, 26);
+    context.strokeStyle = "#806044";
+    context.strokeRect(420, 64, 120, 26);
+  }
+
+  function drawPlatforms() {
+    scene.platforms.forEach((platform) => {
+      context.fillStyle = "#59463a";
+      context.fillRect(platform.x, platform.y, platform.width, platform.height);
+      context.strokeStyle = "#a37a50";
+      context.lineWidth = 3;
+      context.strokeRect(platform.x, platform.y, platform.width, platform.height);
+
+      context.strokeStyle = "#33282b";
+      context.lineWidth = 2;
+      for (let x = platform.x + 18; x < platform.x + platform.width; x += 36) {
+        context.beginPath();
+        context.moveTo(x, platform.y);
+        context.lineTo(x - 8, platform.y + platform.height);
+        context.stroke();
+      }
+
+      context.fillStyle = "#8b6543";
+      context.fillRect(platform.x + 12, platform.y + platform.height, 12, 8);
+      context.fillRect(
+        platform.x + platform.width - 24,
+        platform.y + platform.height,
+        12,
+        8,
+      );
+    });
+
+    context.strokeStyle = "#70583f";
+    context.lineWidth = 4;
+    context.setLineDash([12, 10]);
+    context.beginPath();
+    context.moveTo(292, 418);
+    context.lineTo(370, 418);
+    context.moveTo(590, 418);
+    context.lineTo(668, 418);
+    context.stroke();
+    context.setLineDash([]);
+  }
+
+  function drawMechanisms() {
+    scene.mechanisms.forEach((mechanism) => {
+      drawGear(mechanism.x, mechanism.y, mechanism.radius);
+      context.strokeStyle = "#795d45";
+      context.lineWidth = 5;
+      context.beginPath();
+      context.moveTo(mechanism.x, mechanism.y + mechanism.radius);
+      context.lineTo(mechanism.x, 418);
+      context.stroke();
+    });
+
+    context.strokeStyle = "#5f4b42";
+    context.lineWidth = 7;
+    context.beginPath();
+    context.moveTo(96, 418);
+    context.lineTo(96, 218);
+    context.moveTo(864, 418);
+    context.lineTo(864, 218);
+    context.stroke();
+  }
+
+  function drawGear(x, y, radius) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(scene.gearAngle);
+    context.strokeStyle = "#bd8748";
+    context.fillStyle = "#4b382f";
+    context.lineWidth = 5;
+    context.beginPath();
+    for (let i = 0; i < 16; i += 1) {
+      const angle = (i / 16) * Math.PI * 2;
+      const toothRadius = i % 2 === 0 ? radius : radius - 9;
+      const px = Math.cos(angle) * toothRadius;
+      const py = Math.sin(angle) * toothRadius;
+      if (i === 0) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    }
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.fillStyle = "#bd8748";
+    context.beginPath();
+    context.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function drawPendulumStructure() {
+    context.strokeStyle = "#806044";
+    context.lineWidth = 10;
+    context.beginPath();
+    context.moveTo(scene.pivot.x - 58, scene.pivot.y - 28);
+    context.lineTo(scene.pivot.x + 58, scene.pivot.y - 28);
+    context.stroke();
+
+    context.strokeStyle = "#c2955a";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(scene.pivot.x - 44, scene.pivot.y - 28);
+    context.lineTo(scene.pivot.x - 44, scene.pivot.y - 48);
+    context.moveTo(scene.pivot.x + 44, scene.pivot.y - 28);
+    context.lineTo(scene.pivot.x + 44, scene.pivot.y - 48);
+    context.stroke();
+
+    context.fillStyle = "#d9b36c";
+    context.beginPath();
+    context.arc(scene.pivot.x, scene.pivot.y, 11, 0, Math.PI * 2);
     context.fill();
 
-    context.strokeStyle = "#38bdf8";
+    context.strokeStyle = "#d8a65f";
     context.lineWidth = 5;
     context.beginPath();
     context.moveTo(scene.pivot.x, scene.pivot.y);
     context.lineTo(scene.pivot.x, scene.pivot.y + scene.pendulumLength);
     context.stroke();
 
-    context.fillStyle = "#f8fafc";
+    context.fillStyle = "#f1d49b";
+    context.strokeStyle = "#7a5032";
+    context.lineWidth = 4;
     context.beginPath();
-    context.arc(
-      scene.pivot.x,
-      scene.pivot.y + scene.pendulumLength,
-      18,
-      0,
-      Math.PI * 2,
-    );
+    context.arc(scene.pivot.x, scene.pivot.y + scene.pendulumLength, 18, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+  }
+
+  function drawInteractiveObjects() {
+    const leverColor = gameState.leverActive ? "#6ee7b7" : "#d6a46b";
+    context.strokeStyle = "#806044";
+    context.lineWidth = 5;
+    context.beginPath();
+    context.moveTo(scene.lever.x, scene.lever.y);
+    context.lineTo(scene.lever.x, scene.lever.y - 34);
+    context.stroke();
+    context.strokeStyle = leverColor;
+    context.lineWidth = 8;
+    context.beginPath();
+    context.moveTo(scene.lever.x, scene.lever.y - 34);
+    context.lineTo(scene.lever.x + (gameState.leverActive ? 26 : -26), scene.lever.y - 48);
+    context.stroke();
+    context.fillStyle = "#33282b";
+    context.beginPath();
+    context.arc(scene.lever.x, scene.lever.y - 34, 7, 0, Math.PI * 2);
     context.fill();
 
-    context.fillStyle = "#cbd5e1";
+    const portalGlow = context.createRadialGradient(
+      scene.portal.x,
+      scene.portal.y - 40,
+      4,
+      scene.portal.x,
+      scene.portal.y - 40,
+      42,
+    );
+    portalGlow.addColorStop(0, gameState.leverActive ? "#67e8f9" : "#5b3d43");
+    portalGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    context.fillStyle = portalGlow;
+    context.fillRect(scene.portal.x - 45, scene.portal.y - 85, 90, 90);
+    context.strokeStyle = gameState.leverActive ? "#67e8f9" : "#8d6b5d";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.arc(scene.portal.x, scene.portal.y - 40, 34, Math.PI, 0);
+    context.lineTo(scene.portal.x + 34, scene.portal.y);
+    context.lineTo(scene.portal.x - 34, scene.portal.y);
+    context.closePath();
+    context.stroke();
+  }
+
+  function drawHud() {
+    context.fillStyle = "rgba(15, 10, 14, 0.72)";
+    context.fillRect(16, 16, 230, 76);
+    context.strokeStyle = "#806044";
+    context.strokeRect(16, 16, 230, 76);
+
+    context.fillStyle = "#ead6b1";
     context.font = "16px system-ui";
     context.fillText(
       `Time: ${gameState.elapsedTime.toFixed(1)}s`,
@@ -108,6 +339,15 @@
     );
     context.fillText(`Resets: ${gameState.resetCount}`, 24, 56);
     context.fillText(gameState.paused ? "PAUSED" : "RUNNING", 24, 82);
+
+    if (gameState.activeObject) {
+      const label =
+        gameState.activeObject === "lever"
+          ? "E - operate mechanism"
+          : "Ancient synchronization gate";
+      context.fillStyle = "#f5e3c1";
+      context.fillText(label, SCREEN.width / 2 - 90, 498);
+    }
   }
 
   function setKeyState(code, pressed) {
@@ -122,6 +362,8 @@
     gameState.elapsedTime = 0;
     gameState.paused = false;
     gameState.resetCount += 1;
+    gameState.leverActive = false;
+    gameState.activeObject = null;
     gameState.input.left = false;
     gameState.input.right = false;
     scene.pivot.x = SCREEN.width / 2;
@@ -138,6 +380,10 @@
         gameState.paused = !gameState.paused;
       } else if (event.code === "KeyR" && !event.repeat) {
         resetGame();
+      } else if (event.code === "KeyE" && !event.repeat) {
+        if (gameState.activeObject === "lever") {
+          gameState.leverActive = !gameState.leverActive;
+        }
       }
     });
 
