@@ -118,6 +118,23 @@ canvas {
   pointer-events: auto;
 }
 
+#soundButton {
+  align-self: stretch;
+  border: 1px solid #806044;
+  border-radius: 6px;
+  padding: 0 14px;
+  background: #33282b;
+  color: #f4e9d7;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#soundButton:hover {
+  background: #806044;
+}
+
 #restartButton:hover {
   background: #806044;
 }

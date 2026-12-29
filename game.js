@@ -11,6 +11,7 @@
     progressBar: document.getElementById("progressBar"),
     progressTrack: document.querySelector(".progress-track"),
     restart: document.getElementById("restartButton"),
+    sound: document.getElementById("soundButton"),
   };
 
   const SCREEN = Object.freeze({ width: 960, height: 540 });
@@ -106,6 +107,11 @@
     failureReason: "",
     levelStartScore: 0,
     completedLevels: [],
+    soundEnabled: true,
+    trail: [],
+    effects: [],
+    victoryParticles: [],
+    pendulumDirection: 1,
   };
 
   const LEVEL_DURATIONS = Object.freeze({
@@ -115,6 +121,83 @@
     4: 50,
     5: 45,
   });
+
+  let audioContext = null;
+  let musicTimer = null;
+  let musicStep = 0;
+
+  function ensureAudio() {
+    if (!audioContext) {
+      const AudioContextClass =
+        window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return null;
+      audioContext = new AudioContextClass();
+    }
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+    return audioContext;
+  }
+
+  function playTone(frequency, duration, volume = 0.05, type = "sine") {
+    if (!gameState.soundEnabled) return;
+    const audio = ensureAudio();
+    if (!audio) return;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    const now = audio.currentTime;
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+    oscillator.start(now);
+    oscillator.stop(now + duration);
+  }
+
+  function playSound(name) {
+    if (name === "swing") playTone(220, 0.08, 0.018, "sine");
+    else if (name === "sync") {
+      playTone(523.25, 0.18, 0.06);
+      playTone(659.25, 0.22, 0.05);
+    } else if (name === "activate") {
+      playTone(392, 0.26, 0.07, "triangle");
+      playTone(784, 0.35, 0.05, "triangle");
+    } else if (name === "collision") {
+      playTone(95, 0.16, 0.08, "square");
+    } else if (name === "victory") {
+      [523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) =>
+        window.setTimeout(
+          () => playTone(frequency, 0.38, 0.06, "triangle"),
+          index * 120,
+        ),
+      );
+    }
+  }
+
+  function startBackgroundMusic() {
+    if (musicTimer || !gameState.soundEnabled) return;
+    ensureAudio();
+    const notes = [130.81, 164.81, 196, 164.81];
+    musicTimer = window.setInterval(() => {
+      if (gameState.paused || !gameState.soundEnabled) return;
+      playTone(notes[musicStep % notes.length], 0.7, 0.012, "sine");
+      musicStep += 1;
+    }, 900);
+  }
+
+  function toggleSound() {
+    gameState.soundEnabled = !gameState.soundEnabled;
+    hudElements.sound.textContent = gameState.soundEnabled
+      ? "Sound: On"
+      : "Sound: Off";
+    hudElements.sound.setAttribute(
+      "aria-pressed",
+      String(gameState.soundEnabled),
+    );
+    if (gameState.soundEnabled) startBackgroundMusic();
+  }
 
   const scene = {
     background: "#140f17",
@@ -307,6 +390,12 @@
     }
 
     const bob = getPendulumBobBounds();
+    gameState.trail.push({
+      x: bob.centerX,
+      y: bob.centerY,
+      life: 0.55,
+    });
+    if (gameState.trail.length > 18) gameState.trail.shift();
     const contactedObstacle = scene.obstacles.find((obstacle) =>
       circlesIntersectRect(bob, getObstacleBounds(obstacle)),
     );
@@ -379,12 +468,13 @@
       gameState.paused = true;
       gameState.winState = true;
       gameState.loseState = false;
-      gameState.winState = false;
       gameState.failureReason = "";
       gameState.levelStartScore = 0;
       if (!gameState.completedLevels.includes(gameState.level)) {
         gameState.completedLevels.push(gameState.level);
       }
+      playSound("victory");
+      createVictoryParticles();
       showFeedback(`Level ${gameState.level} complete!`);
     }
     gameState.score =
@@ -392,9 +482,14 @@
       gameState.mechanismProgress * 100 +
       Math.max(0, Math.floor(gameState.countdown));
 
+    updateVisualEffects(deltaTime);
+
     if (gameState.feedbackUntil > 0 && gameState.elapsedTime >= gameState.feedbackUntil) {
       gameState.feedback = "";
       gameState.feedbackUntil = 0;
+      gameState.trail = [];
+      gameState.effects = [];
+      gameState.victoryParticles = [];
     }
 
     function getObstacleBounds(obstacle) {
@@ -431,6 +526,11 @@
       gameState.collisionCount += 1;
       gameState.collisionCooldown = 0.8;
       applyCollisionPenalty(75);
+      createCollisionEffect(
+        getPendulumBobBounds().centerX,
+        getPendulumBobBounds().centerY,
+      );
+      playSound("collision");
       gameState.synchronized = false;
       gameState.timingQuality = 0;
       gameState.activationPoints = 0;
@@ -523,6 +623,14 @@
         scene.pendulumDamping * scene.pendulumAngularVelocity) *
       deltaTime;
     scene.pendulumAngle += scene.pendulumAngularVelocity * deltaTime;
+    const nextDirection = scene.pendulumAngularVelocity >= 0 ? 1 : -1;
+    if (
+      nextDirection !== gameState.pendulumDirection &&
+      Math.abs(scene.pendulumAngle) > 0.08
+    ) {
+      playSound("swing");
+    }
+    gameState.pendulumDirection = nextDirection;
     constrainPendulumMotion(deltaTime);
   }
 
@@ -692,6 +800,7 @@
     if (!wasSynchronized && gameState.synchronized) {
       gameState.timingWindowActive = true;
       gameState.timingWindowStart = gameState.elapsedTime;
+      playSound("sync");
       gameState.timingInterval =
         gameState.lastTimingWindowDuration > 0
           ? gameState.elapsedTime -
@@ -750,6 +859,7 @@
     drawMovingHazardTwo();
     drawLevelFourSystems();
     drawMechanisms();
+    drawPendulumTrail();
     drawPendulumStructure();
     drawReferencePendulum();
     drawThirdPendulum();
@@ -763,6 +873,82 @@
     drawLoseState();
     updateInteractionPrompt();
     drawControlFeedback();
+    drawEffects();
+  }
+
+  function drawPendulumTrail() {
+    gameState.trail.forEach((point, index) => {
+      context.fillStyle = `rgba(103, 232, 249, ${index / gameState.trail.length * 0.22})`;
+      context.beginPath();
+      context.arc(point.x, point.y, 3 + index * 0.15, 0, Math.PI * 2);
+      context.fill();
+    });
+  }
+
+  function updateVisualEffects(deltaTime) {
+    gameState.trail.forEach((point) => {
+      point.life -= deltaTime;
+    });
+    gameState.trail = gameState.trail.filter((point) => point.life > 0);
+    gameState.effects.forEach((effect) => {
+      effect.life -= deltaTime;
+      effect.radius += deltaTime * 80;
+    });
+    gameState.effects = gameState.effects.filter(
+      (effect) => effect.life > 0,
+    );
+    gameState.victoryParticles.forEach((particle) => {
+      particle.x += particle.vx * deltaTime;
+      particle.y += particle.vy * deltaTime;
+      particle.life -= deltaTime;
+    });
+    gameState.victoryParticles = gameState.victoryParticles.filter(
+      (particle) => particle.life > 0,
+    );
+  }
+
+  function createCollisionEffect(x, y) {
+    gameState.effects.push({
+      x,
+      y,
+      radius: 8,
+      life: 0.45,
+      color: "#ef7d6d",
+    });
+  }
+
+  function createVictoryParticles() {
+    gameState.victoryParticles = Array.from({ length: 42 }, (_, index) => ({
+      x: 480,
+      y: 270,
+      vx: Math.cos((index / 42) * Math.PI * 2) * (70 + (index % 5) * 18),
+      vy: Math.sin((index / 42) * Math.PI * 2) * (70 + (index % 5) * 18),
+      life: 1.6 + (index % 4) * 0.15,
+      color: index % 2 === 0 ? "#67e8f9" : "#f4c58b",
+    }));
+  }
+
+  function drawEffects() {
+    gameState.effects.forEach((effect) => {
+      context.save();
+      context.globalAlpha = Math.max(0, effect.life / 0.45);
+      context.strokeStyle = effect.color;
+      context.lineWidth = 3;
+      context.beginPath();
+      context.arc(effect.x, effect.y, effect.radius, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    });
+
+    gameState.victoryParticles.forEach((particle) => {
+      context.save();
+      context.globalAlpha = Math.max(0, particle.life / 1.8);
+      context.fillStyle = particle.color;
+      context.beginPath();
+      context.arc(particle.x, particle.y, 4, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    });
   }
 
   function drawBackground() {
@@ -1051,6 +1237,10 @@
 
   function drawGear(x, y, radius) {
     context.save();
+    if (gameState.mechanismActive) {
+      context.shadowColor = "#67e8f9";
+      context.shadowBlur = 18;
+    }
     context.translate(x, y);
     context.rotate(scene.gearAngle);
     context.strokeStyle = "#bd8748";
@@ -1901,6 +2091,7 @@
                 gameState.mechanismActive = true;
                 gameState.targetActivated = true;
                 gameState.pathwayUnlocked = true;
+                playSound("activate");
                 awardActivation(750);
                 gameState.levelStep = 2;
                 finishTimingWindow(true);
@@ -1918,6 +2109,7 @@
                 gameState.mechanismActive = true;
                 gameState.targetActivated = true;
                 gameState.pathwayUnlocked = true;
+                playSound("activate");
                 awardActivation(600);
                 gameState.levelStep = 2;
                 finishTimingWindow(true);
@@ -1938,6 +2130,7 @@
                 gameState.mechanismActive = true;
                 gameState.targetActivated = true;
                 gameState.pathwayUnlocked = true;
+                playSound("activate");
                 awardActivation(450);
                 gameState.levelStep = 2;
                 finishTimingWindow(true);
@@ -1956,6 +2149,7 @@
                 gameState.mechanismActive = true;
                 gameState.targetActivated = true;
                 gameState.pathwayUnlocked = true;
+                playSound("activate");
                 awardActivation(300);
                 gameState.levelStep = 2;
                 finishTimingWindow(true);
@@ -1969,6 +2163,7 @@
               gameState.mechanismActive = true;
               gameState.targetActivated = true;
               gameState.pathwayUnlocked = true;
+              playSound("activate");
               awardActivation(150);
               gameState.levelStep = 2;
               finishTimingWindow(true);
@@ -2002,7 +2197,14 @@
       gameState.input.slower = false;
     });
 
-    hudElements.restart.addEventListener("click", resetGame);
+    hudElements.restart.addEventListener("click", () => {
+      if (gameState.loseState || gameState.levelComplete) {
+        retryCurrentLevel();
+      } else {
+        retryCurrentLevel();
+      }
+    });
+    hudElements.sound.addEventListener("click", toggleSound);
   }
 
   function initialize() {
@@ -2010,6 +2212,7 @@
     canvas.height = SCREEN.height;
     context.imageSmoothingEnabled = true;
     configureKeyboardControls();
+    startBackgroundMusic();
     updateHud();
     createGameEngine().start();
   }
