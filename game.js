@@ -73,6 +73,10 @@
     mechanismAnimation: 0,
     pathwayUnlocked: false,
     targetActivated: false,
+    hazardContact: null,
+    collisionCooldown: 0,
+    collisionCount: 0,
+    lastPivotX: 480,
   };
 
   const scene = {
@@ -145,12 +149,19 @@
   function update(deltaTime) {
     const direction =
       Number(gameState.input.right) - Number(gameState.input.left);
+    gameState.lastPivotX = scene.pivot.x;
     if (direction !== 0) {
-      scene.pivot.x = Math.max(
+      const nextPivotX = Math.max(
         100,
         Math.min(SCREEN.width - 100, scene.pivot.x + direction * 180 * deltaTime),
       );
+      scene.pivot.x = getValidPivotPosition(nextPivotX);
     }
+
+    gameState.collisionCooldown = Math.max(
+      0,
+      gameState.collisionCooldown - deltaTime,
+    );
 
     scene.gearAngle +=
       deltaTime * (gameState.mechanismActive ? 2.2 : 0.24);
@@ -168,9 +179,15 @@
     updateSynchronization();
 
     const bob = getPendulumBobBounds();
-    gameState.collisionActive = scene.obstacles.some((obstacle) =>
-      circlesIntersectRect(bob, obstacle),
+    const contactedObstacle = scene.obstacles.find((obstacle) =>
+      circlesIntersectRect(bob, getObstacleBounds(obstacle)),
     );
+    gameState.collisionActive = Boolean(contactedObstacle);
+    if (contactedObstacle) {
+      handleObstacleCollision(contactedObstacle);
+    } else {
+      gameState.hazardContact = null;
+    }
 
     const leverDistance = Math.abs(scene.pivot.x - scene.lever.x);
     gameState.activeObject =
@@ -192,6 +209,57 @@
     if (gameState.feedbackUntil > 0 && gameState.elapsedTime >= gameState.feedbackUntil) {
       gameState.feedback = "";
       gameState.feedbackUntil = 0;
+    }
+
+    function getObstacleBounds(obstacle) {
+      return {
+        x: obstacle.x + 6,
+        y: obstacle.y + 8,
+        width: obstacle.width - 12,
+        height: obstacle.height - 8,
+      };
+    }
+
+    function getValidPivotPosition(nextPivotX) {
+      const pivotBounds = {
+        x: nextPivotX - SPRITE_DIMENSIONS.pendulumPivot.width / 2,
+        y: scene.pivot.y - SPRITE_DIMENSIONS.pendulumPivot.height / 2,
+        width: SPRITE_DIMENSIONS.pendulumPivot.width,
+        height: SPRITE_DIMENSIONS.pendulumPivot.height,
+      };
+
+      const blocked = scene.obstacles.some((obstacle) =>
+        rectanglesIntersect(pivotBounds, getObstacleBounds(obstacle)),
+      );
+      if (blocked) {
+        gameState.collisionCount += 1;
+        showFeedback("Blocked by ancient obstacle");
+        return gameState.lastPivotX;
+      }
+      return nextPivotX;
+    }
+
+    function handleObstacleCollision(obstacle) {
+      if (gameState.collisionCooldown > 0) return;
+      gameState.hazardContact = obstacle;
+      gameState.collisionCount += 1;
+      gameState.collisionCooldown = 0.8;
+      gameState.synchronized = false;
+      gameState.timingQuality = 0;
+      gameState.mechanismProgress = Math.max(
+        0,
+        gameState.mechanismProgress - 10,
+      );
+      showFeedback("Hazard contact - timing disrupted");
+    }
+
+    function rectanglesIntersect(first, second) {
+      return (
+        first.x < second.x + second.width &&
+        first.x + first.width > second.x &&
+        first.y < second.y + second.height &&
+        first.y + first.height > second.y
+      );
     }
   }
 
@@ -868,6 +936,10 @@
     gameState.mechanismAnimation = 0;
     gameState.pathwayUnlocked = false;
     gameState.targetActivated = false;
+    gameState.hazardContact = null;
+    gameState.collisionCooldown = 0;
+    gameState.collisionCount = 0;
+    gameState.lastPivotX = 480;
     scene.pivot.x = SCREEN.width / 2;
     scene.gateOffset = 0;
     scene.pendulumAngle = -0.35;
