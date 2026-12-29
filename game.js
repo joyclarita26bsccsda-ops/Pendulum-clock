@@ -77,6 +77,8 @@
     collisionCooldown: 0,
     collisionCount: 0,
     lastPivotX: 480,
+    levelComplete: false,
+    levelStep: 1,
   };
 
   const scene = {
@@ -201,6 +203,12 @@
       (gameState.mechanismActive ? 70 : 0) +
         (portalAligned ? 30 : 0),
     );
+
+    if (portalAligned && !gameState.levelComplete) {
+      gameState.levelComplete = true;
+      gameState.paused = true;
+      showFeedback("Level 1 complete!");
+    }
     gameState.score =
       gameState.mechanismProgress * 100 +
       gameState.timingPoints +
@@ -423,6 +431,8 @@
     drawInteractiveObjects();
     drawMechanicalTarget();
     drawTimingIndicator();
+    drawLevelInstructions();
+    drawCompletionFeedback();
     updateInteractionPrompt();
     drawControlFeedback();
   }
@@ -729,6 +739,54 @@
     context.restore();
   }
 
+  function drawLevelInstructions() {
+    if (gameState.elapsedTime > 8 || gameState.levelComplete) return;
+    context.save();
+    context.fillStyle = "rgba(15, 10, 14, 0.92)";
+    context.strokeStyle = "#806044";
+    context.lineWidth = 2;
+    context.fillRect(255, 112, 450, 90);
+    context.strokeRect(255, 112, 450, 90);
+    context.fillStyle = "#ead6b1";
+    context.font = "bold 18px system-ui";
+    context.textAlign = "center";
+    context.fillText("LEVEL 1 - TWO-STEP SYNCHRONIZATION", 480, 138);
+    context.font = "14px system-ui";
+    context.fillText(
+      "1. Align both pendulums  2. Move to the lever and press E",
+      480,
+      164,
+    );
+    context.fillText(
+      "Then reach the glowing portal to unlock the pathway.",
+      480,
+      186,
+    );
+    context.textAlign = "left";
+    context.restore();
+  }
+
+  function drawCompletionFeedback() {
+    if (!gameState.levelComplete) return;
+    context.save();
+    context.fillStyle = "rgba(15, 10, 14, 0.88)";
+    context.strokeStyle = "#67e8f9";
+    context.lineWidth = 3;
+    context.fillRect(285, 198, 390, 144);
+    context.strokeRect(285, 198, 390, 144);
+    context.fillStyle = "#67e8f9";
+    context.font = "bold 28px system-ui";
+    context.textAlign = "center";
+    context.fillText("LEVEL 1 COMPLETE", 480, 242);
+    context.fillStyle = "#ead6b1";
+    context.font = "16px system-ui";
+    context.fillText("Both pendulums synchronized", 480, 272);
+    context.fillText("Mechanism activated successfully", 480, 298);
+    context.fillText("Press R to restart", 480, 324);
+    context.textAlign = "left";
+    context.restore();
+  }
+
   function getPendulumBobBounds() {
     const centerX =
       scene.pivot.x + Math.sin(scene.pendulumAngle) * scene.pendulumLength;
@@ -940,6 +998,8 @@
     gameState.collisionCooldown = 0;
     gameState.collisionCount = 0;
     gameState.lastPivotX = 480;
+    gameState.levelComplete = false;
+    gameState.levelStep = 1;
     scene.pivot.x = SCREEN.width / 2;
     scene.gateOffset = 0;
     scene.pendulumAngle = -0.35;
@@ -982,6 +1042,7 @@
             gameState.mechanismActive = true;
             gameState.targetActivated = true;
             gameState.pathwayUnlocked = true;
+            gameState.levelStep = 2;
             finishTimingWindow(true);
             showFeedback("Mechanism activated - pathway unlocked");
           } else {
