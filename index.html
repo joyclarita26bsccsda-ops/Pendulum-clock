@@ -9,12 +9,43 @@
   <body>
     <main class="game-shell">
       <h1>Pendulum Synchronization</h1>
-      <canvas
-        id="gameCanvas"
-        width="960"
-        height="540"
-        aria-label="Pendulum synchronization game"
-      ></canvas>
+      <div class="game-frame">
+        <canvas
+          id="gameCanvas"
+          width="960"
+          height="540"
+          aria-label="Pendulum synchronization game"
+        ></canvas>
+        <section class="hud" aria-label="Game status">
+          <div class="hud-stat">
+            <span>LEVEL</span>
+            <strong id="levelValue">1</strong>
+          </div>
+          <div class="hud-stat">
+            <span>SCORE</span>
+            <strong id="scoreValue">0000</strong>
+          </div>
+          <div class="hud-stat timer-stat">
+            <span>TIME LEFT</span>
+            <strong id="timerValue">01:30</strong>
+          </div>
+          <div class="progress-stat">
+            <span>MECHANISM</span>
+            <strong id="progressValue">0%</strong>
+            <div
+              class="progress-track"
+              role="progressbar"
+              aria-label="Mechanism progress"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div id="progressBar" class="progress-bar"></div>
+            </div>
+          </div>
+          <button id="restartButton" type="button">Restart</button>
+        </section>
+      </div>
       <p class="controls">
         Move: <kbd>A</kbd>/<kbd>D</kbd> or <kbd>Left</kbd>/<kbd>Right</kbd>
         &middot; Operate: <kbd>E</kbd> &middot; Pause: <kbd>P</kbd> &middot; Reset:

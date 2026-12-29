@@ -3,6 +3,15 @@
 
   const canvas = document.getElementById("gameCanvas");
   const context = canvas.getContext("2d");
+  const hudElements = {
+    level: document.getElementById("levelValue"),
+    score: document.getElementById("scoreValue"),
+    timer: document.getElementById("timerValue"),
+    progress: document.getElementById("progressValue"),
+    progressBar: document.getElementById("progressBar"),
+    progressTrack: document.querySelector(".progress-track"),
+    restart: document.getElementById("restartButton"),
+  };
 
   const SCREEN = Object.freeze({ width: 960, height: 540 });
   const CONTROL_KEYS = Object.freeze([
@@ -18,6 +27,10 @@
   const gameState = {
     paused: false,
     elapsedTime: 0,
+    countdown: 90,
+    level: 1,
+    score: 0,
+    mechanismProgress: 0,
     resetCount: 0,
     input: {
       left: false,
@@ -56,7 +69,13 @@
 
       if (!gameState.paused) {
         gameState.elapsedTime += deltaTime;
+        gameState.countdown = Math.max(0, gameState.countdown - deltaTime);
         update(deltaTime);
+        updateHud();
+
+        if (gameState.countdown === 0) {
+          gameState.paused = true;
+        }
       }
 
       render();
@@ -86,6 +105,15 @@
       leverDistance < 58 ? "lever" : Math.abs(scene.pivot.x - scene.portal.x) < 58
         ? "portal"
         : null;
+
+    const portalAligned =
+      gameState.activeObject === "portal" && gameState.leverActive;
+    gameState.mechanismProgress = Math.round(
+      (gameState.leverActive ? 50 : 0) + (portalAligned ? 50 : 0),
+    );
+    gameState.score =
+      gameState.mechanismProgress * 100 +
+      Math.max(0, Math.floor(gameState.countdown));
   }
 
   function render() {
@@ -96,7 +124,7 @@
     drawMechanisms();
     drawPendulumStructure();
     drawInteractiveObjects();
-    drawHud();
+    updateInteractionPrompt();
   }
 
   function drawBackground() {
@@ -324,30 +352,29 @@
     context.stroke();
   }
 
-  function drawHud() {
-    context.fillStyle = "rgba(15, 10, 14, 0.72)";
-    context.fillRect(16, 16, 230, 76);
-    context.strokeStyle = "#806044";
-    context.strokeRect(16, 16, 230, 76);
+  function updateHud() {
+    const minutes = Math.floor(gameState.countdown / 60);
+    const seconds = Math.floor(gameState.countdown % 60);
+    const progress = gameState.mechanismProgress;
 
-    context.fillStyle = "#ead6b1";
+    hudElements.level.textContent = String(gameState.level);
+    hudElements.score.textContent = String(gameState.score).padStart(4, "0");
+    hudElements.timer.textContent =
+      `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    hudElements.progress.textContent = `${progress}%`;
+    hudElements.progressBar.style.width = `${progress}%`;
+    hudElements.progressTrack.setAttribute("aria-valuenow", String(progress));
+  }
+
+  function updateInteractionPrompt() {
+    if (!gameState.activeObject) return;
+    const label =
+      gameState.activeObject === "lever"
+        ? "E - operate mechanism"
+        : "Ancient synchronization gate";
+    context.fillStyle = "#f5e3c1";
     context.font = "16px system-ui";
-    context.fillText(
-      `Time: ${gameState.elapsedTime.toFixed(1)}s`,
-      24,
-      30,
-    );
-    context.fillText(`Resets: ${gameState.resetCount}`, 24, 56);
-    context.fillText(gameState.paused ? "PAUSED" : "RUNNING", 24, 82);
-
-    if (gameState.activeObject) {
-      const label =
-        gameState.activeObject === "lever"
-          ? "E - operate mechanism"
-          : "Ancient synchronization gate";
-      context.fillStyle = "#f5e3c1";
-      context.fillText(label, SCREEN.width / 2 - 90, 498);
-    }
+    context.fillText(label, SCREEN.width / 2 - 90, 498);
   }
 
   function setKeyState(code, pressed) {
@@ -360,6 +387,9 @@
 
   function resetGame() {
     gameState.elapsedTime = 0;
+    gameState.countdown = 90;
+    gameState.score = 0;
+    gameState.mechanismProgress = 0;
     gameState.paused = false;
     gameState.resetCount += 1;
     gameState.leverActive = false;
@@ -367,6 +397,7 @@
     gameState.input.left = false;
     gameState.input.right = false;
     scene.pivot.x = SCREEN.width / 2;
+    updateHud();
   }
 
   function configureKeyboardControls() {
@@ -395,6 +426,8 @@
       gameState.input.left = false;
       gameState.input.right = false;
     });
+
+    hudElements.restart.addEventListener("click", resetGame);
   }
 
   function initialize() {
@@ -402,6 +435,7 @@
     canvas.height = SCREEN.height;
     context.imageSmoothingEnabled = true;
     configureKeyboardControls();
+    updateHud();
     createGameEngine().start();
   }
 
