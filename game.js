@@ -14,6 +14,14 @@
   };
 
   const SCREEN = Object.freeze({ width: 960, height: 540 });
+  const SPRITE_DIMENSIONS = Object.freeze({
+    pendulumPivot: { width: 22, height: 22 },
+    pendulumArm: { width: 8, height: 250 },
+    pendulumBob: { width: 36, height: 36 },
+    gear: { width: 88, height: 88 },
+    lever: { width: 64, height: 64 },
+    obstacle: { width: 64, height: 40 },
+  });
   const CONTROL_KEYS = Object.freeze([
     "ArrowLeft",
     "ArrowRight",
@@ -38,12 +46,14 @@
     },
     leverActive: false,
     activeObject: null,
+    collisionActive: false,
   };
 
   const scene = {
     background: "#140f17",
     pivot: { x: SCREEN.width / 2, y: 112 },
     pendulumLength: 250,
+    pendulumAngle: -0.35,
     gearAngle: 0,
     platforms: [
       { x: 72, y: 418, width: 220, height: 24 },
@@ -58,6 +68,10 @@
     ],
     lever: { x: 184, y: 404 },
     portal: { x: 786, y: 404 },
+    obstacles: [
+      { x: 338, y: 378, width: SPRITE_DIMENSIONS.obstacle.width, height: SPRITE_DIMENSIONS.obstacle.height },
+      { x: 602, y: 378, width: SPRITE_DIMENSIONS.obstacle.width, height: SPRITE_DIMENSIONS.obstacle.height },
+    ],
   };
 
   function createGameEngine() {
@@ -100,6 +114,14 @@
     }
 
     scene.gearAngle += deltaTime * (gameState.leverActive ? 0.9 : 0.24);
+    scene.pendulumAngle =
+      -0.35 + Math.sin(gameState.elapsedTime * 1.35) * 0.35;
+
+    const bob = getPendulumBobBounds();
+    gameState.collisionActive = scene.obstacles.some((obstacle) =>
+      circlesIntersectRect(bob, obstacle),
+    );
+
     const leverDistance = Math.abs(scene.pivot.x - scene.lever.x);
     gameState.activeObject =
       leverDistance < 58 ? "lever" : Math.abs(scene.pivot.x - scene.portal.x) < 58
@@ -121,6 +143,7 @@
     drawBackground();
     drawAncientArchitecture();
     drawPlatforms();
+    drawObstacles();
     drawMechanisms();
     drawPendulumStructure();
     drawInteractiveObjects();
@@ -226,9 +249,36 @@
     context.setLineDash([]);
   }
 
+  function drawObstacles() {
+    scene.obstacles.forEach((obstacle) => {
+      context.save();
+      context.translate(obstacle.x, obstacle.y);
+
+      context.fillStyle = gameState.collisionActive ? "#9f443f" : "#5a4038";
+      context.strokeStyle = "#b27a51";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(0, obstacle.height);
+      context.lineTo(obstacle.width * 0.18, obstacle.height * 0.18);
+      context.lineTo(obstacle.width * 0.36, obstacle.height);
+      context.lineTo(obstacle.width * 0.54, obstacle.height * 0.08);
+      context.lineTo(obstacle.width * 0.72, obstacle.height);
+      context.lineTo(obstacle.width * 0.9, obstacle.height * 0.22);
+      context.lineTo(obstacle.width, obstacle.height);
+      context.closePath();
+      context.fill();
+      context.stroke();
+
+      context.fillStyle = "#33282b";
+      context.fillRect(10, obstacle.height - 8, obstacle.width - 20, 8);
+      context.restore();
+    });
+  }
+
   function drawMechanisms() {
     scene.mechanisms.forEach((mechanism) => {
       drawGear(mechanism.x, mechanism.y, mechanism.radius);
+      drawPivotPoint(mechanism.x, mechanism.y, 8);
       context.strokeStyle = "#795d45";
       context.lineWidth = 5;
       context.beginPath();
@@ -273,6 +323,22 @@
     context.restore();
   }
 
+  function drawPivotPoint(x, y, radius = 11) {
+    context.save();
+    context.fillStyle = "#d9b36c";
+    context.strokeStyle = "#49362e";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.fillStyle = "#49362e";
+    context.beginPath();
+    context.arc(x, y, radius * 0.34, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
   function drawPendulumStructure() {
     context.strokeStyle = "#806044";
     context.lineWidth = 10;
@@ -290,25 +356,65 @@
     context.lineTo(scene.pivot.x + 44, scene.pivot.y - 48);
     context.stroke();
 
-    context.fillStyle = "#d9b36c";
-    context.beginPath();
-    context.arc(scene.pivot.x, scene.pivot.y, 11, 0, Math.PI * 2);
-    context.fill();
+    drawPivotPoint(scene.pivot.x, scene.pivot.y);
 
+    const bob = getPendulumBobBounds();
     context.strokeStyle = "#d8a65f";
     context.lineWidth = 5;
     context.beginPath();
     context.moveTo(scene.pivot.x, scene.pivot.y);
-    context.lineTo(scene.pivot.x, scene.pivot.y + scene.pendulumLength);
+    context.lineTo(bob.centerX, bob.centerY);
     context.stroke();
 
-    context.fillStyle = "#f1d49b";
+    context.save();
+    context.translate(bob.centerX, bob.centerY);
+    context.rotate(scene.pendulumAngle);
+    context.fillStyle = gameState.collisionActive ? "#ef7d6d" : "#f1d49b";
     context.strokeStyle = "#7a5032";
     context.lineWidth = 4;
     context.beginPath();
-    context.arc(scene.pivot.x, scene.pivot.y + scene.pendulumLength, 18, 0, Math.PI * 2);
+    context.arc(0, 0, SPRITE_DIMENSIONS.pendulumBob.width / 2, 0, Math.PI * 2);
     context.fill();
     context.stroke();
+    context.fillStyle = "#7a5032";
+    context.beginPath();
+    context.arc(0, 0, 5, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function getPendulumBobBounds() {
+    const centerX =
+      scene.pivot.x + Math.sin(scene.pendulumAngle) * scene.pendulumLength;
+    const centerY =
+      scene.pivot.y + Math.cos(scene.pendulumAngle) * scene.pendulumLength;
+    const radius = SPRITE_DIMENSIONS.pendulumBob.width / 2;
+    return {
+      centerX,
+      centerY,
+      radius,
+      x: centerX - radius,
+      y: centerY - radius,
+      width: SPRITE_DIMENSIONS.pendulumBob.width,
+      height: SPRITE_DIMENSIONS.pendulumBob.height,
+    };
+  }
+
+  function circlesIntersectRect(circle, rectangle) {
+    const nearestX = Math.max(rectangle.x, Math.min(circle.centerX, rectangle.x + rectangle.width));
+    const nearestY = Math.max(rectangle.y, Math.min(circle.centerY, rectangle.y + rectangle.height));
+    const dx = circle.centerX - nearestX;
+    const dy = circle.centerY - nearestY;
+    return dx * dx + dy * dy <= circle.radius * circle.radius;
+  }
+
+  function getSpriteBounds(sprite, dimensions) {
+    return {
+      x: sprite.x - dimensions.width / 2,
+      y: sprite.y - dimensions.height / 2,
+      width: dimensions.width,
+      height: dimensions.height,
+    };
   }
 
   function drawInteractiveObjects() {
@@ -392,11 +498,13 @@
     gameState.mechanismProgress = 0;
     gameState.paused = false;
     gameState.resetCount += 1;
+    gameState.collisionActive = false;
     gameState.leverActive = false;
     gameState.activeObject = null;
     gameState.input.left = false;
     gameState.input.right = false;
     scene.pivot.x = SCREEN.width / 2;
+    scene.pendulumAngle = -0.35;
     updateHud();
   }
 
