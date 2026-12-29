@@ -69,6 +69,10 @@
     timingMisses: 0,
     timingPoints: 0,
     timingQuality: 0,
+    mechanismActive: false,
+    mechanismAnimation: 0,
+    pathwayUnlocked: false,
+    targetActivated: false,
   };
 
   const scene = {
@@ -87,6 +91,9 @@
       angularVelocity: -0.65,
     },
     gearAngle: 0,
+    gateOffset: 0,
+    targetPulse: 0,
+    target: { x: 786, y: 404, width: 76, height: 96 },
     platforms: [
       { x: 72, y: 418, width: 220, height: 24 },
       { x: 370, y: 418, width: 220, height: 24 },
@@ -145,7 +152,16 @@
       );
     }
 
-    scene.gearAngle += deltaTime * (gameState.leverActive ? 0.9 : 0.24);
+    scene.gearAngle +=
+      deltaTime * (gameState.mechanismActive ? 2.2 : 0.24);
+    scene.targetPulse += deltaTime * 3;
+    if (gameState.mechanismActive) {
+      gameState.mechanismAnimation = Math.min(
+        1,
+        gameState.mechanismAnimation + deltaTime * 0.45,
+      );
+      scene.gateOffset = gameState.mechanismAnimation * 70;
+    }
     updateTimingAdjustment(deltaTime);
     updatePendulumMotion(deltaTime);
     updateReferencePendulum(deltaTime);
@@ -163,9 +179,10 @@
         : null;
 
     const portalAligned =
-      gameState.activeObject === "portal" && gameState.leverActive;
+      gameState.activeObject === "portal" && gameState.pathwayUnlocked;
     gameState.mechanismProgress = Math.round(
-      (gameState.leverActive ? 50 : 0) + (portalAligned ? 50 : 0),
+      (gameState.mechanismActive ? 70 : 0) +
+        (portalAligned ? 30 : 0),
     );
     gameState.score =
       gameState.mechanismProgress * 100 +
@@ -336,6 +353,7 @@
     drawPendulumStructure();
     drawReferencePendulum();
     drawInteractiveObjects();
+    drawMechanicalTarget();
     drawTimingIndicator();
     updateInteractionPrompt();
     drawControlFeedback();
@@ -718,6 +736,43 @@
     context.stroke();
   }
 
+  function drawMechanicalTarget() {
+    const target = scene.target;
+    const pulse = 0.5 + Math.sin(scene.targetPulse) * 0.5;
+    context.save();
+    context.translate(target.x, target.y);
+
+    context.fillStyle = gameState.targetActivated
+      ? "rgba(103, 232, 249, 0.18)"
+      : "rgba(214, 164, 107, 0.12)";
+    context.strokeStyle = gameState.targetActivated ? "#67e8f9" : "#d6a46b";
+    context.lineWidth = gameState.targetActivated ? 4 : 2;
+    context.beginPath();
+    context.arc(0, -42, 34 + pulse * 5, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.strokeStyle = "#806044";
+    context.lineWidth = 5;
+    context.beginPath();
+    context.moveTo(-38, 0);
+    context.lineTo(-38, -scene.gateOffset);
+    context.moveTo(38, 0);
+    context.lineTo(38, -scene.gateOffset);
+    context.stroke();
+
+    context.fillStyle = gameState.targetActivated ? "#67e8f9" : "#d6a46b";
+    context.font = "12px system-ui";
+    context.textAlign = "center";
+    context.fillText(
+      gameState.targetActivated ? "TARGET ACTIVE" : "SYNC TARGET",
+      0,
+      18,
+    );
+    context.textAlign = "left";
+    context.restore();
+  }
+
   function updateHud() {
     const minutes = Math.floor(gameState.countdown / 60);
     const seconds = Math.floor(gameState.countdown % 60);
@@ -809,7 +864,12 @@
     gameState.timingMisses = 0;
     gameState.timingPoints = 0;
     gameState.timingQuality = 0;
+    gameState.mechanismActive = false;
+    gameState.mechanismAnimation = 0;
+    gameState.pathwayUnlocked = false;
+    gameState.targetActivated = false;
     scene.pivot.x = SCREEN.width / 2;
+    scene.gateOffset = 0;
     scene.pendulumAngle = -0.35;
     scene.pendulumAngularVelocity = 0.65;
     scene.referencePendulum.angle = 0.35;
@@ -847,10 +907,19 @@
           gameState.synchronizationAttempts += 1;
           if (gameState.synchronized) {
             gameState.leverActive = true;
+            gameState.mechanismActive = true;
+            gameState.targetActivated = true;
+            gameState.pathwayUnlocked = true;
             finishTimingWindow(true);
+            showFeedback("Mechanism activated - pathway unlocked");
           } else {
             gameState.unsuccessfulAttempts += 1;
             gameState.leverActive = false;
+            gameState.mechanismActive = false;
+            gameState.targetActivated = false;
+            gameState.pathwayUnlocked = false;
+            gameState.mechanismAnimation = 0;
+            scene.gateOffset = 0;
             resetPendulumTiming();
             showFeedback("Timing missed - attempt reset");
           }
