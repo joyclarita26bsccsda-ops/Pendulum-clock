@@ -73,6 +73,11 @@
     timingMisses: 0,
     timingPoints: 0,
     timingQuality: 0,
+    cumulativeScore: 0,
+    synchronizationPoints: 0,
+    accuracyBonus: 0,
+    activationPoints: 0,
+    collisionPenalty: 0,
     mechanismActive: false,
     mechanismAnimation: 0,
     pathwayUnlocked: false,
@@ -356,8 +361,8 @@
       showFeedback(`Level ${gameState.level} complete!`);
     }
     gameState.score =
+      gameState.cumulativeScore +
       gameState.mechanismProgress * 100 +
-      gameState.timingPoints +
       Math.max(0, Math.floor(gameState.countdown));
 
     if (gameState.feedbackUntil > 0 && gameState.elapsedTime >= gameState.feedbackUntil) {
@@ -398,13 +403,23 @@
       gameState.hazardContact = obstacle;
       gameState.collisionCount += 1;
       gameState.collisionCooldown = 0.8;
+      applyCollisionPenalty(75);
       gameState.synchronized = false;
       gameState.timingQuality = 0;
+      gameState.activationPoints = 0;
       gameState.mechanismProgress = Math.max(
         0,
         gameState.mechanismProgress - 10,
       );
       showFeedback("Hazard contact - timing disrupted");
+    }
+
+    function applyCollisionPenalty(points) {
+      gameState.collisionPenalty += points;
+      gameState.cumulativeScore = Math.max(
+        0,
+        gameState.cumulativeScore - points,
+      );
     }
 
     function rectanglesIntersect(first, second) {
@@ -461,12 +476,13 @@
       }
     }
 
-    function updateLevelFourSystems(deltaTime) {
-      if (gameState.level !== 4 && gameState.level !== 5) return;
-      scene.rotatingPlatformAngle += deltaTime * 0.65;
-      const barrierCycle = gameState.elapsedTime % 4;
-      gameState.timedBarrierOpen = barrierCycle < 2.2;
-    }
+  }
+
+  function updateLevelFourSystems(deltaTime) {
+    if (gameState.level !== 4 && gameState.level !== 5) return;
+    scene.rotatingPlatformAngle += deltaTime * 0.65;
+    const barrierCycle = gameState.elapsedTime % 4;
+    gameState.timedBarrierOpen = barrierCycle < 2.2;
   }
 
   function updatePendulumMotion(deltaTime) {
@@ -528,25 +544,26 @@
       pendulum.angularVelocity *= -0.72;
     }
 
-    function updateFourthPendulum(deltaTime) {
-      if (gameState.level !== 5) return;
-      const pendulum = scene.fourthPendulum;
-      const angularAcceleration =
-        -(scene.pendulumGravity / pendulum.length) * Math.sin(pendulum.angle);
-      pendulum.angularVelocity +=
-        (angularAcceleration -
-          scene.pendulumDamping * pendulum.angularVelocity) *
-        deltaTime *
-        1.55;
-      pendulum.angle += pendulum.angularVelocity * deltaTime;
-      const maximumAngle = Math.PI * 0.48;
-      if (pendulum.angle > maximumAngle) {
-        pendulum.angle = maximumAngle;
-        pendulum.angularVelocity *= -0.72;
-      } else if (pendulum.angle < -maximumAngle) {
-        pendulum.angle = -maximumAngle;
-        pendulum.angularVelocity *= -0.72;
-      }
+  }
+
+  function updateFourthPendulum(deltaTime) {
+    if (gameState.level !== 5) return;
+    const pendulum = scene.fourthPendulum;
+    const angularAcceleration =
+      -(scene.pendulumGravity / pendulum.length) * Math.sin(pendulum.angle);
+    pendulum.angularVelocity +=
+      (angularAcceleration -
+        scene.pendulumDamping * pendulum.angularVelocity) *
+      deltaTime *
+      1.55;
+    pendulum.angle += pendulum.angularVelocity * deltaTime;
+    const maximumAngle = Math.PI * 0.48;
+    if (pendulum.angle > maximumAngle) {
+      pendulum.angle = maximumAngle;
+      pendulum.angularVelocity *= -0.72;
+    } else if (pendulum.angle < -maximumAngle) {
+      pendulum.angle = -maximumAngle;
+      pendulum.angularVelocity *= -0.72;
     }
   }
 
@@ -671,9 +688,17 @@
 
     if (successful) {
       gameState.timingHits += 1;
+      const synchronizationReward = 250 * gameState.level;
       const precisionReward = Math.round(500 * gameState.timingQuality);
-      gameState.timingPoints += precisionReward;
-      showFeedback(`Perfect timing +${precisionReward}`);
+      gameState.synchronizationPoints += synchronizationReward;
+      gameState.accuracyBonus += precisionReward;
+      gameState.timingPoints +=
+        synchronizationReward + precisionReward;
+      gameState.cumulativeScore +=
+        synchronizationReward + precisionReward;
+      showFeedback(
+        `Sync +${synchronizationReward} | Accuracy +${precisionReward}`,
+      );
     } else {
       gameState.timingMisses += 1;
       gameState.unsuccessfulAttempts += 1;
@@ -1241,8 +1266,8 @@
     context.fillStyle = "rgba(15, 10, 14, 0.88)";
     context.strokeStyle = "#67e8f9";
     context.lineWidth = 3;
-    context.fillRect(285, 198, 390, 144);
-    context.strokeRect(285, 198, 390, 144);
+    context.fillRect(285, 198, 390, 192);
+    context.strokeRect(285, 198, 390, 192);
     context.fillStyle = "#67e8f9";
     context.font = "bold 28px system-ui";
     context.textAlign = "center";
@@ -1264,6 +1289,11 @@
     context.fillText("Both pendulums synchronized", 480, 272);
     context.fillText("Mechanism activated successfully", 480, 298);
     context.fillText(
+      `Final score: ${gameState.score} | Accuracy: ${Math.round(gameState.timingAccuracy)}%`,
+      480,
+      344,
+    );
+    context.fillText(
       gameState.level === 1
         ? "Press N for Level 2"
         : gameState.level === 2
@@ -1274,7 +1304,7 @@
               ? "Press V for Level 5"
               : "Press R to restart",
       480,
-      324,
+      368,
     );
     context.textAlign = "left";
     context.restore();
@@ -1441,6 +1471,11 @@
     gameState.feedbackUntil = gameState.elapsedTime + 1.25;
   }
 
+  function awardActivation(points) {
+    gameState.activationPoints += points;
+    gameState.cumulativeScore += points;
+  }
+
   function setKeyState(code, pressed) {
     if (code === "ArrowLeft" || code === "KeyA") {
       gameState.input.left = pressed;
@@ -1484,6 +1519,11 @@
     gameState.timingMisses = 0;
     gameState.timingPoints = 0;
     gameState.timingQuality = 0;
+    gameState.cumulativeScore = 0;
+    gameState.synchronizationPoints = 0;
+    gameState.accuracyBonus = 0;
+    gameState.activationPoints = 0;
+    gameState.collisionPenalty = 0;
     gameState.mechanismActive = false;
     gameState.mechanismAnimation = 0;
     gameState.pathwayUnlocked = false;
@@ -1509,6 +1549,7 @@
     gameState.finalTargetHits = 0;
     gameState.finalWindowEnd = 0;
     gameState.fourthPendulumAlignment = false;
+    gameState.activationPoints = 0;
     scene.pivot.x = SCREEN.width / 2;
     scene.gateOffset = 0;
     scene.pendulumAngle = -0.35;
@@ -1684,6 +1725,7 @@
                 gameState.mechanismActive = true;
                 gameState.targetActivated = true;
                 gameState.pathwayUnlocked = true;
+                awardActivation(750);
                 gameState.levelStep = 2;
                 finishTimingWindow(true);
                 showFeedback("Final mechanism activated");
@@ -1700,6 +1742,7 @@
                 gameState.mechanismActive = true;
                 gameState.targetActivated = true;
                 gameState.pathwayUnlocked = true;
+                awardActivation(600);
                 gameState.levelStep = 2;
                 finishTimingWindow(true);
                 showFeedback("Complex mechanism activated");
@@ -1719,6 +1762,7 @@
                 gameState.mechanismActive = true;
                 gameState.targetActivated = true;
                 gameState.pathwayUnlocked = true;
+                awardActivation(450);
                 gameState.levelStep = 2;
                 finishTimingWindow(true);
                 showFeedback("Interconnected mechanisms unlocked");
@@ -1736,6 +1780,7 @@
                 gameState.mechanismActive = true;
                 gameState.targetActivated = true;
                 gameState.pathwayUnlocked = true;
+                awardActivation(300);
                 gameState.levelStep = 2;
                 finishTimingWindow(true);
                 showFeedback("Advanced mechanism unlocked");
@@ -1748,6 +1793,7 @@
               gameState.mechanismActive = true;
               gameState.targetActivated = true;
               gameState.pathwayUnlocked = true;
+              awardActivation(150);
               gameState.levelStep = 2;
               finishTimingWindow(true);
               showFeedback("Mechanism activated - pathway unlocked");
