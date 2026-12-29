@@ -29,6 +29,7 @@
     "KeyD",
     "KeyW",
     "KeyS",
+    "KeyQ",
     "KeyE",
     "KeyP",
     "KeyR",
@@ -61,6 +62,9 @@
     pivot: { x: SCREEN.width / 2, y: 112 },
     pendulumLength: 250,
     pendulumAngle: -0.35,
+    pendulumAngularVelocity: 0.65,
+    pendulumGravity: 9.81,
+    pendulumDamping: 0.035,
     gearAngle: 0,
     platforms: [
       { x: 72, y: 418, width: 220, height: 24 },
@@ -99,6 +103,28 @@
         }
       }
 
+      function updatePendulumMotion(deltaTime) {
+        const effectiveGravity =
+          scene.pendulumGravity * gameState.timingAdjustment;
+        const angularAcceleration =
+          -(effectiveGravity / scene.pendulumLength) *
+          Math.sin(scene.pendulumAngle);
+        scene.pendulumAngularVelocity +=
+          (angularAcceleration -
+            scene.pendulumDamping * scene.pendulumAngularVelocity) *
+          deltaTime;
+        scene.pendulumAngle += scene.pendulumAngularVelocity * deltaTime;
+
+        const maximumAngle = Math.PI * 0.48;
+        if (scene.pendulumAngle > maximumAngle) {
+          scene.pendulumAngle = maximumAngle;
+          scene.pendulumAngularVelocity *= -0.72;
+        } else if (scene.pendulumAngle < -maximumAngle) {
+          scene.pendulumAngle = -maximumAngle;
+          scene.pendulumAngularVelocity *= -0.72;
+        }
+      }
+
       render();
       requestAnimationFrame(frame);
     }
@@ -122,10 +148,7 @@
 
     scene.gearAngle += deltaTime * (gameState.leverActive ? 0.9 : 0.24);
     updateTimingAdjustment(deltaTime);
-    scene.pendulumAngle =
-      -0.35 +
-      Math.sin(gameState.elapsedTime * 1.35 * gameState.timingAdjustment) *
-        0.35;
+    updatePendulumMotion(deltaTime);
 
     const bob = getPendulumBobBounds();
     gameState.collisionActive = scene.obstacles.some((obstacle) =>
@@ -564,6 +587,7 @@
     gameState.feedbackUntil = 0;
     scene.pivot.x = SCREEN.width / 2;
     scene.pendulumAngle = -0.35;
+    scene.pendulumAngularVelocity = 0.65;
     updateHud();
   }
 
@@ -583,6 +607,13 @@
         showFeedback(gameState.paused ? "Paused" : "Resumed");
       } else if (event.code === "KeyR" && !event.repeat) {
         resetGame();
+      } else if (event.code === "KeyQ" && !event.repeat) {
+        if (gameState.paused) {
+          showFeedback("Resume before reversing swing");
+        } else {
+          scene.pendulumAngularVelocity *= -1;
+          showFeedback("Swing direction reversed");
+        }
       } else if (event.code === "KeyE" && !event.repeat) {
         if (gameState.paused) {
           showFeedback("Resume before using mechanisms");
