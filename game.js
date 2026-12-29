@@ -36,6 +36,7 @@
     "KeyN",
     "KeyM",
     "KeyX",
+    "KeyV",
   ]);
 
   const gameState = {
@@ -91,6 +92,9 @@
     thirdPendulumAlignment: false,
     sequenceStage: 1,
     timedBarrierOpen: false,
+    finalTargetHits: 0,
+    finalWindowEnd: 0,
+    fourthPendulumAlignment: false,
   };
 
   const scene = {
@@ -114,6 +118,13 @@
       length: 215,
       angle: -0.26,
       angularVelocity: 0.82,
+    },
+    fourthPendulum: {
+      x: 760,
+      y: 112,
+      length: 190,
+      angle: 0.22,
+      angularVelocity: -1.05,
     },
     gearAngle: 0,
     gateOffset: 0,
@@ -220,6 +231,7 @@
     updatePendulumMotion(deltaTime);
     updateReferencePendulum(deltaTime);
     updateThirdPendulum(deltaTime);
+    updateFourthPendulum(deltaTime);
     updateSynchronization();
     if (
       gameState.level === 2 &&
@@ -257,6 +269,18 @@
       resetPendulumTiming();
       showFeedback("Sequential alignment expired - stage reset");
     }
+    if (
+      gameState.level === 5 &&
+      gameState.finalTargetHits > 0 &&
+      gameState.finalTargetHits < 3 &&
+      gameState.elapsedTime > gameState.finalWindowEnd
+    ) {
+      gameState.finalTargetHits = 0;
+      gameState.finalWindowEnd = 0;
+      gameState.unsuccessfulAttempts += 1;
+      resetPendulumTiming();
+      showFeedback("Final timing window expired - coordination reset");
+    }
 
     const bob = getPendulumBobBounds();
     const contactedObstacle = scene.obstacles.find((obstacle) =>
@@ -278,6 +302,21 @@
       if (thirdHazardHit) {
         gameState.collisionActive = true;
         handleObstacleCollision(scene.movingHazardTwo);
+      }
+    }
+    if (gameState.level === 5) {
+      const dynamicHazardHit =
+        circlesIntersectRect(
+          bob,
+          getObstacleBounds(scene.movingHazard),
+        ) ||
+        circlesIntersectRect(
+          bob,
+          getObstacleBounds(scene.movingHazardTwo),
+        );
+      if (dynamicHazardHit) {
+        gameState.collisionActive = true;
+        handleObstacleCollision(scene.movingHazard);
       }
     }
     if (gameState.level === 4) {
@@ -395,7 +434,12 @@
   }
 
   function updateMovingHazard(deltaTime) {
-    if (gameState.level !== 2 && gameState.level !== 3 && gameState.level !== 4) return;
+    if (
+      gameState.level !== 2 &&
+      gameState.level !== 3 &&
+      gameState.level !== 4 &&
+      gameState.level !== 5
+    ) return;
     const hazard = scene.movingHazard;
     hazard.x += hazard.speed * gameState.movingHazardDirection * deltaTime;
     if (hazard.x <= hazard.minX) {
@@ -404,13 +448,6 @@
     } else if (hazard.x >= hazard.maxX) {
       hazard.x = hazard.maxX;
       gameState.movingHazardDirection = -1;
-    }
-
-    function updateLevelFourSystems(deltaTime) {
-      if (gameState.level !== 4) return;
-      scene.rotatingPlatformAngle += deltaTime * 0.65;
-      const barrierCycle = (gameState.elapsedTime % 4);
-      gameState.timedBarrierOpen = barrierCycle < 2.2;
     }
 
     if (gameState.level >= 3) {
@@ -422,6 +459,13 @@
       } else if (secondHazard.x >= secondHazard.maxX) {
         secondHazard.x = secondHazard.maxX;
       }
+    }
+
+    function updateLevelFourSystems(deltaTime) {
+      if (gameState.level !== 4 && gameState.level !== 5) return;
+      scene.rotatingPlatformAngle += deltaTime * 0.65;
+      const barrierCycle = gameState.elapsedTime % 4;
+      gameState.timedBarrierOpen = barrierCycle < 2.2;
     }
   }
 
@@ -461,7 +505,11 @@
   }
 
   function updateThirdPendulum(deltaTime) {
-    if (gameState.level !== 3 && gameState.level !== 4) return;
+    if (
+      gameState.level !== 3 &&
+      gameState.level !== 4 &&
+      gameState.level !== 5
+    ) return;
     const pendulum = scene.thirdPendulum;
     const angularAcceleration =
       -(scene.pendulumGravity / pendulum.length) * Math.sin(pendulum.angle);
@@ -478,6 +526,27 @@
     } else if (pendulum.angle < -maximumAngle) {
       pendulum.angle = -maximumAngle;
       pendulum.angularVelocity *= -0.72;
+    }
+
+    function updateFourthPendulum(deltaTime) {
+      if (gameState.level !== 5) return;
+      const pendulum = scene.fourthPendulum;
+      const angularAcceleration =
+        -(scene.pendulumGravity / pendulum.length) * Math.sin(pendulum.angle);
+      pendulum.angularVelocity +=
+        (angularAcceleration -
+          scene.pendulumDamping * pendulum.angularVelocity) *
+        deltaTime *
+        1.55;
+      pendulum.angle += pendulum.angularVelocity * deltaTime;
+      const maximumAngle = Math.PI * 0.48;
+      if (pendulum.angle > maximumAngle) {
+        pendulum.angle = maximumAngle;
+        pendulum.angularVelocity *= -0.72;
+      } else if (pendulum.angle < -maximumAngle) {
+        pendulum.angle = -maximumAngle;
+        pendulum.angularVelocity *= -0.72;
+      }
     }
   }
 
@@ -537,17 +606,28 @@
         : angleAligned;
 
     const thirdAngleAligned =
-      gameState.level === 3 &&
+      (gameState.level === 3 || gameState.level === 5) &&
       Math.abs(
         scene.pendulumAngle - scene.thirdPendulum.angle,
       ) <= gameState.synchronizationTolerance * 0.45;
+    const fourthAngleAligned =
+      gameState.level === 5 &&
+      Math.abs(
+        scene.pendulumAngle - scene.fourthPendulum.angle,
+      ) <= gameState.synchronizationTolerance * 0.35;
     gameState.thirdPendulumAlignment =
-      gameState.level === 3
+      gameState.level === 3 || gameState.level === 5
         ? thirdAngleAligned
         : false;
+    gameState.fourthPendulumAlignment = fourthAngleAligned;
 
     gameState.synchronized =
-      gameState.level === 3
+      gameState.level === 5
+        ? thirdAngleAligned &&
+          fourthAngleAligned &&
+          angleAligned &&
+          positionAligned
+        : gameState.level === 3
         ? thirdAngleAligned &&
           angleAligned &&
           positionAligned
@@ -621,6 +701,7 @@
     drawPendulumStructure();
     drawReferencePendulum();
     drawThirdPendulum();
+    drawFourthPendulum();
     drawInteractiveObjects();
     drawMechanicalTarget();
     drawTimingIndicator();
@@ -861,6 +942,37 @@
     context.restore();
   }
 
+  function drawFourthPendulum() {
+    if (gameState.level !== 5) return;
+    const pendulum = scene.fourthPendulum;
+    context.save();
+    context.strokeStyle = gameState.fourthPendulumAlignment
+      ? "#67e8f9"
+      : "#806044";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(pendulum.x, pendulum.y);
+    context.lineTo(
+      pendulum.x + Math.sin(pendulum.angle) * pendulum.length,
+      pendulum.y + Math.cos(pendulum.angle) * pendulum.length,
+    );
+    context.stroke();
+    drawPivotPoint(pendulum.x, pendulum.y, 9);
+    context.fillStyle = gameState.fourthPendulumAlignment
+      ? "#67e8f9"
+      : "#9f7a58";
+    context.beginPath();
+    context.arc(
+      pendulum.x + Math.sin(pendulum.angle) * pendulum.length,
+      pendulum.y + Math.cos(pendulum.angle) * pendulum.length,
+      14,
+      0,
+      Math.PI * 2,
+    );
+    context.fill();
+    context.restore();
+  }
+
   function drawMechanisms() {
     scene.mechanisms.forEach((mechanism) => {
       drawGear(mechanism.x, mechanism.y, mechanism.radius);
@@ -1056,7 +1168,9 @@
           ? "LEVEL 2 - DUAL PRECISION TARGETS"
           : gameState.level === 3
             ? "LEVEL 3 - THREE-RHYTHM COORDINATION"
-            : "LEVEL 4 - SEQUENTIAL COMPLEX MECHANISMS",
+            : gameState.level === 4
+              ? "LEVEL 4 - SEQUENTIAL COMPLEX MECHANISMS"
+              : "LEVEL 5 - FINAL SIMULTANEOUS COORDINATION",
       480,
       138,
     );
@@ -1094,7 +1208,7 @@
         480,
         186,
       );
-    } else {
+    } else if (gameState.level === 4) {
       context.fillText(
         "Align the rhythms through three sequential stages.",
         480,
@@ -1102,6 +1216,17 @@
       );
       context.fillText(
         "Use moving platforms and timed barriers to reach the complex mechanism.",
+        480,
+        186,
+      );
+    } else {
+      context.fillText(
+        "Align four rhythms and hit three targets within 0.9 seconds.",
+        480,
+        164,
+      );
+      context.fillText(
+        "Avoid dynamic hazards to activate the final mechanism.",
         480,
         186,
       );
@@ -1128,7 +1253,9 @@
           ? "LEVEL 2 COMPLETE"
           : gameState.level === 3
             ? "LEVEL 3 COMPLETE"
-            : "LEVEL 4 COMPLETE",
+            : gameState.level === 4
+              ? "LEVEL 4 COMPLETE"
+              : "LEVEL 5 COMPLETE",
       480,
       242,
     );
@@ -1143,7 +1270,9 @@
           ? "Press M for Level 3"
           : gameState.level === 3
             ? "Press X for Level 4"
-            : "Press R to restart",
+            : gameState.level === 4
+              ? "Press V for Level 5"
+              : "Press R to restart",
       480,
       324,
     );
@@ -1377,6 +1506,9 @@
     gameState.synchronizationTolerance = 0.12;
     gameState.sequenceStage = 1;
     gameState.timedBarrierOpen = false;
+    gameState.finalTargetHits = 0;
+    gameState.finalWindowEnd = 0;
+    gameState.fourthPendulumAlignment = false;
     scene.pivot.x = SCREEN.width / 2;
     scene.gateOffset = 0;
     scene.pendulumAngle = -0.35;
@@ -1386,6 +1518,8 @@
     scene.movingHazard.x = 480;
     scene.movingHazardTwo.x = 720;
     scene.rotatingPlatformAngle = 0;
+    scene.fourthPendulum.angle = 0.22;
+    scene.fourthPendulum.angularVelocity = -1.05;
     updateHud();
   }
 
@@ -1474,6 +1608,37 @@
     updateHud();
   }
 
+  function startLevelFive() {
+    if (gameState.level !== 4 || !gameState.levelComplete) return;
+    gameState.level = 5;
+    gameState.levelComplete = false;
+    gameState.levelStep = 1;
+    gameState.mechanismProgress = 0;
+    gameState.mechanismActive = false;
+    gameState.pathwayUnlocked = false;
+    gameState.targetActivated = false;
+    gameState.leverActive = false;
+    gameState.paused = false;
+    gameState.countdown = 45;
+    gameState.synchronizationTolerance = 0.035;
+    gameState.finalTargetHits = 0;
+    gameState.finalWindowEnd = 0;
+    gameState.fourthPendulumAlignment = false;
+    scene.pivot.x = 480;
+    scene.pendulumAngle = -0.35;
+    scene.pendulumAngularVelocity = 0.65;
+    scene.referencePendulum.angle = 0.35;
+    scene.referencePendulum.angularVelocity = -1.5;
+    scene.thirdPendulum.angle = -0.26;
+    scene.thirdPendulum.angularVelocity = 1.18;
+    scene.fourthPendulum.angle = 0.22;
+    scene.fourthPendulum.angularVelocity = -1.05;
+    scene.movingHazard.x = 430;
+    scene.movingHazardTwo.x = 770;
+    showFeedback("Level 5 - final simultaneous coordination");
+    updateHud();
+  }
+
   function configureKeyboardControls() {
     window.addEventListener("keydown", (event) => {
       if (CONTROL_KEYS.includes(event.code)) {
@@ -1496,6 +1661,8 @@
         startLevelThree();
       } else if (event.code === "KeyX" && !event.repeat) {
         startLevelFour();
+      } else if (event.code === "KeyV" && !event.repeat) {
+        startLevelFive();
       } else if (event.code === "KeyQ" && !event.repeat) {
         if (gameState.paused) {
           showFeedback("Resume before reversing swing");
@@ -1509,7 +1676,23 @@
         } else if (gameState.activeObject === "lever") {
           gameState.synchronizationAttempts += 1;
           if (gameState.synchronized) {
-            if (gameState.level === 4) {
+            if (gameState.level === 5) {
+              gameState.finalTargetHits += 1;
+              gameState.finalWindowEnd = gameState.elapsedTime + 0.9;
+              if (gameState.finalTargetHits >= 3) {
+                gameState.leverActive = true;
+                gameState.mechanismActive = true;
+                gameState.targetActivated = true;
+                gameState.pathwayUnlocked = true;
+                gameState.levelStep = 2;
+                finishTimingWindow(true);
+                showFeedback("Final mechanism activated");
+              } else {
+                showFeedback(
+                  `Final target ${gameState.finalTargetHits}/3 synchronized`,
+                );
+              }
+            } else if (gameState.level === 4) {
               gameState.sequenceStage += 1;
               gameState.coordinationHits += 1;
               if (gameState.sequenceStage > 3) {
